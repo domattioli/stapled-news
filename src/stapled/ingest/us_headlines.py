@@ -2,6 +2,7 @@
 
 import csv
 import gzip
+import html
 import re
 import sqlite3
 from datetime import datetime
@@ -50,6 +51,15 @@ def _normalize_seendate(seendate_str: str) -> str | None:
 
     # Unparseable: return raw string
     return seendate_str
+
+
+def _clean_title(raw: str) -> str:
+    """
+    Decode HTML entities, drop tags and collapse spaces. Corpus rows fetched
+    before fetch_us_news.py did this hold feed markup ("Trump&#8217;s").
+    """
+    text = re.sub(r"<[a-zA-Z/!?][^>]*>?", "", html.unescape(raw))
+    return re.sub(r"\s+", " ", text).strip()
 
 
 def _extract_actor(title: str) -> str | None:
@@ -122,7 +132,7 @@ def load_us_headlines(
 
             domain_raw = (row.get("domain") or "").strip()
             url = (row.get("url") or "").strip()
-            title = (row.get("title") or "").strip()
+            title = _clean_title(row.get("title") or "")
             seendate = (row.get("seendate") or "").strip()
 
             # Skip if no title

@@ -12,6 +12,7 @@ ingests the committed output via git.
 
 import csv
 import gzip
+import html
 import io
 import json
 import os
@@ -62,6 +63,12 @@ def _get(url, timeout=30):
     req = urllib.request.Request(url, headers={"User-Agent": "stapled-news-fetch/1.0"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return r.read()
+
+
+def clean_title(raw):
+    """Feed markup to plain text: decode entities, drop tags, collapse spaces."""
+    text = re.sub(r"<[a-zA-Z/!?][^>]*>?", "", html.unescape(raw))
+    return re.sub(r"\s+", " ", text).strip()
 
 
 def fetch_gdelt(days, report):
@@ -123,7 +130,7 @@ def fetch_rss(report):
             li = link_re.search(item)
             if not t or not li:
                 continue
-            title = re.sub(r"\s+", " ", t.group(1)).strip()
+            title = clean_title(t.group(1))
             url = li.group(1).strip().split("?")[0]
             if title and url and url not in rows:
                 rows[url] = (dom, title, url, now, "rss")
@@ -165,8 +172,8 @@ def fetch_google_news(report):
             if not t or not li or not src:
                 continue
             # Google News titles end with " - Publisher"; strip that suffix.
-            title = re.sub(r"\s+", " ", t.group(1)).strip()
-            pub = src.group(2).strip()
+            title = clean_title(t.group(1))
+            pub = clean_title(src.group(2))
             if title.endswith(" - " + pub):
                 title = title[: -(len(pub) + 3)].strip()
             dom = src.group(1).lower()
