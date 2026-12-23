@@ -1,0 +1,64 @@
+"""Tests for the static run report (export_run)."""
+
+import json
+
+from stapled.db import connect, insert_and_get_id
+from stapled.export.site import export_run
+
+
+def _run_db(tmp_path, outlets, event_label="Senate passes bill", corpus_id=None):
+    """A converged run over the given outlets with one event."""
+    conn = connect(str(tmp_path / "run.db"))
+    if corpus_id is not None:
+        conn.execute("INSERT INTO corpus (id, seed, params_json, created_at) VALUES (?, 1, '{}', '2024-01-01')", (corpus_id,))
+    run_id = insert_and_get_id(
+        conn,
+        "INSERT INTO inference_run (created_at, corpus_id, claim_set_hash, status, iterations, "
+        "log_likelihood, config_json) VALUES ('2024-01-01', ?, 'h', 'converged', 3, -1.0, '{}')",
+        (corpus_id,),
+    )
+    event_id = insert_and_get_id(conn, "INSERT INTO event (label) VALUES (?)", (event_label,))
+    weights = []
+    for name in outlets:
+        oid = insert_and_get_id(conn, "INSERT INTO outlet (name) VALUES (?)", (name,))
+        conn.execute(
+            "INSERT INTO run_outlet_result (run_id, outlet_id, est_reliability, est_bias, est_calibration) "
+            "VALUES (?, ?, 0.8, 0.1, 1.0)",
+            (run_id, oid),
+        )
+        weights.append({"outlet_id": oid, "weight": 0.5, "reason": "covered"})
+    conn.execute(
+        "INSERT INTO run_event_result (run_id, event_id, inferred_state, confidence, corroboration, "
+        "weighting_json) VALUES (?, ?, 1, 0.9, 'triangulated', ?)",
+        (run_id, event_id, json.dumps(weights)),
+    )
+    conn.commit()
+    return conn, run_id
+
+
+def _export(tmp_path, conn, run_id):
+    out = tmp_path / "site"
+    export_run(conn, run_id, str(out))
+    return (out / f"run_{run_id}.html").read_text(), json.loads((out / f"run_{run_id}.json").read_text())
+
+
+def test_isot_run_report_explains_its_pseudo_outlets(tmp_path):
+    conn, run_id = _run_db(tmp_path, ["reuters", "fake:politics"])
+    page, data = _export(tmp_path, conn, run_id)
+    assert "ISOT dataset labels (reuters + fake:&lt;channel&gt; pseudo-outlets)" in page
+    assert data["footer_note"].startswith("Outlets derived from ISOT")
+
+
+def test_other_real_runs_are_not_described_as_isot(tmp_path):
+    conn, run_id = _run_db(tmp_path, ["nytimes.com", "foxnews.com"])
+    page, data = _export(tmp_path, conn, run_id)
+    assert "ISOT" not in page
+    assert "footer_note" not in data
+
+
+def test_report_escapes_headline_markup(tmp_path):
+    """Event labels come from third-party headlines."""
+    conn, run_id = _run_db(tmp_path, ["a.example", "b.example"], event_label="<img src=x onerror=alert(1)>")
+    page, _ = _export(tmp_path, conn, run_id)
+    assert "<img src=x" not in page
+    assert "&lt;img src=x onerror=alert(1)&gt;" in page
