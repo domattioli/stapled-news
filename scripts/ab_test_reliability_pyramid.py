@@ -1,40 +1,34 @@
 """
-A/B test: naive-count vs reliability-weighted pyramid scoring, on the full
-real US-headlines corpus, with cross-validation and an independent anchor.
+A/B test: naive-count vs reliability-weighted pyramid scoring on real US headlines.
 
-Design directly answers the 5 findings from the prior single-event PoC's
-adversarial review (see .claude/handoffs/2026-09-07-stapled-pyramid-headline.md
-in agents_Inc for the original review):
+Design, answering the 5 findings of the earlier single-event proof of concept's
+review:
 
-  1. Anchor / label-switching: outlets with an MBFC "fact: high" external
-     rating (independent of this corpus's own EM fit) are held out entirely
-     from reliability estimation and used only as a proxy ground-truth panel.
-  2. Absence-as-denial: uses the real claim/article/event tables, where a
-     missing claim row IS "not mentioned" (absent from the query result),
-     never coded as an asserted "false" observation=0. No PoC-style
-     `1 if fn(headline) else 0` keyword coding anywhere in this script.
-  3. Circularity: outlet reliability is fit via EM on a TRAIN split of
-     events only, then applied unchanged to score a disjoint TEST split.
-     Anchor outlets are excluded from the fit entirely, and only their
-     TEST-side assertions are read, so the validation panel never leaks
-     into the weights being validated.
-  4. No-ground-truth: correctness is not inferred from "the two schemes'
-     scores differ" (that alone proves nothing, per finding 4). Instead,
-     each scheme's TEST-side event score (built only from non-anchor
-     outlets) is checked against the anchor panel's own independent
-     majority assertion for that same event -- an externally sourced
-     signal neither scheme's weights were fit on.
-  5. SCU independence: units of analysis are the pipeline's real aligned
-     events (`align-cmd`, TF-IDF + entity clustering), not hand-picked
-     causally entangled sub-claims of one story treated as fake
-     independent "events."
+  1. Reference panel: outlets with an external MBFC "fact: high" rating are held
+     out of reliability estimation and used only as a proxy target. The panel is
+     made of Outlets, so it is NOT an Anchor in the sense of CONTEXT.md (an
+     Anchor comes from a fact-check dataset). The JSON keys keep the word
+     "anchor" only so that the committed PR #40 result file stays readable.
+  2. Observation coding: a claim row exists only if the outlet published an
+     article aligned to the event, so silence is never coded as 0. The 0/1
+     value itself IS keyword-coded: `stapled.ingest.us_headlines` stores
+     "not-occurred" when the headline contains a negation word.
+  3. Circularity: reliability is fit by EM on TRAIN events without panel
+     outlets, then applied unchanged to disjoint TEST events.
+  4. Target: each scheme is compared with the panel's majority on the same
+     event, not with the other scheme.
+  5. Units are the pipeline's aligned events, not hand-picked sub-claims.
 
-This is a proxy-ground-truth test, not a truth oracle: "the anchor panel
-says X" is not metaphysically "X is true," only an independently-sourced
-signal not derived from the weights under test. That caveat is preserved
-in the reported results, not laundered into a stronger claim.
+The unit that votes is the article, as in the batch EM (`stapled.infer.em`):
+an outlet with three aligned articles votes three times, and syndicated copies
+are not collapsed.
+
+This is a proxy test, not a truth oracle: it measures agreement with a panel of
+outlets.
 """
 
+import argparse
+import csv
 import json
 import random
 import sqlite3
@@ -45,16 +39,15 @@ import numpy as np
 from stapled.infer.em import _run_em_single
 from stapled.infer.model import RunConfig
 
-DB_PATH = "stapled.db"
 SEED = 42
 TRAIN_FRACTION = 0.7
-MIN_OUTLETS_PER_EVENT = 3  # need >=2 non-anchor + >=1 anchor after split
+MIN_NON_PANEL_OUTLETS = 2
+UNSEEN_WEIGHT = 0.5  # chance level: the outlet has no claim in the train split
 
 
 def load_real_claims(conn: sqlite3.Connection) -> dict[int, list[dict]]:
     """Same semantics as em._load_claims_by_event(is_real=True): a row only
-    exists if that outlet actually made that claim. Absence = no row, never
-    observation=0."""
+    exists if that outlet published an article aligned to the event."""
     query = """
         SELECT c.event_id, a.outlet_id,
                CASE WHEN NOT c.action LIKE 'not-%' THEN 1 ELSE 0 END AS observation,
@@ -62,7 +55,7 @@ def load_real_claims(conn: sqlite3.Connection) -> dict[int, list[dict]]:
         FROM claim c
         JOIN article a ON c.article_id = a.id
         WHERE a.corpus_id IS NULL AND c.event_id IS NOT NULL
-        ORDER BY c.event_id
+        ORDER BY c.event_id, c.id
     """
     claims_by_event: dict[int, list[dict]] = {}
     for event_id, outlet_id, obs, certainty in conn.execute(query).fetchall():
@@ -72,124 +65,184 @@ def load_real_claims(conn: sqlite3.Connection) -> dict[int, list[dict]]:
     return claims_by_event
 
 
-def get_anchor_outlets(conn: sqlite3.Connection) -> set[int]:
-    """Outlets with an MBFC fact='high' external rating -- independent of
-    anything this corpus's own EM has ever estimated."""
-    rows = conn.execute(
-        """
-        SELECT o.id FROM outlet o
-        JOIN outlet_external_label l ON l.domain = o.name
-        WHERE l.fact = 'high'
-        """
-    ).fetchall()
-    return {r[0] for r in rows}
+def get_panel_outlets(conn: sqlite3.Connection, panel_csvs: list[str] | None = None) -> set[int]:
+    """Outlets rated MBFC fact='high': from outlet_external_label, or from CSV files
+    with `outlet` and `fact` columns (such as results/e4_external.csv)."""
+    if panel_csvs:
+        high = set()
+        for path in panel_csvs:
+            with open(path, newline="") as f:
+                high |= {r["outlet"] for r in csv.DictReader(f) if r["fact"] == "high"}
+    else:
+        high = {
+            r[0]
+            for r in conn.execute("SELECT domain FROM outlet_external_label WHERE fact = 'high'")
+        }
+    return {oid for oid, name in conn.execute("SELECT id, name FROM outlet") if name in high}
+
+
+def _outlets(claims: list[dict]) -> set[int]:
+    return {c["outlet_id"] for c in claims}
+
+
+def eligible_events(
+    claims_by_event: dict[int, list[dict]], panel: set[int]
+) -> dict[int, list[dict]]:
+    """Events with at least one panel outlet and at least two DISTINCT other outlets.
+
+    Counting claims instead of outlets would let one outlet with two articles
+    pass as corroboration."""
+    return {
+        eid: claims
+        for eid, claims in claims_by_event.items()
+        if _outlets(claims) & panel and len(_outlets(claims) - panel) >= MIN_NON_PANEL_OUTLETS
+    }
+
+
+def split_events(event_ids, seed: int) -> tuple[set[int], set[int]]:
+    """Seeded, disjoint train/test split of event ids."""
+    ids = sorted(event_ids)
+    random.Random(seed).shuffle(ids)
+    cut = int(len(ids) * TRAIN_FRACTION)
+    return set(ids[:cut]), set(ids[cut:])
+
+
+def fit_reliability(
+    train_claims: dict[int, list[dict]], restarts: int = 5
+) -> tuple[dict[int, float], dict]:
+    """Per-outlet (sensitivity + specificity) / 2 from EM, plus fit diagnostics."""
+    outlets = sorted({o for claims in train_claims.values() for o in _outlets(claims)})
+    outlet_idx = {o: i for i, o in enumerate(outlets)}
+    config = RunConfig(max_iter=200, tol=1e-6, restarts=restarts, concentration_threshold=0.9)
+
+    runs = [
+        _run_em_single(train_claims, outlets, outlet_idx, config, seed=SEED + r)
+        for r in range(config.restarts)
+    ]
+    usable = [r for r in runs if r["status"] != "degenerate"]
+    if not usable:
+        raise ValueError("every EM restart on the train split was degenerate")
+    best = max(usable, key=lambda r: r["log_likelihood"])
+
+    reliability = (best["sens"] + best["spec"]) / 2
+    # The EM only orients its two classes by mean reliability >= 0.5. If the
+    # fitted states mostly contradict the train majority, the weights point the
+    # wrong way, so report the agreement instead of assuming it.
+    agreement = np.mean(
+        [
+            (best["posteriors"][eid][1] >= 0.5)
+            == (np.mean([c["observation"] for c in claims]) >= 0.5)
+            for eid, claims in train_claims.items()
+        ]
+    )
+    diagnostics = {
+        "train_em_status": best["status"],
+        "train_em_iterations": best["iterations"],
+        "n_distinct_restart_fits": len({r["sens"].tobytes() + r["spec"].tobytes() for r in runs}),
+        "train_mean_reliability": float(reliability.mean()),
+        "train_state_majority_agreement": float(agreement),
+    }
+    return {o: float(reliability[i]) for o, i in outlet_idx.items()}, diagnostics
+
+
+def score_event(claims: list[dict], panel: set[int], reliability: dict[int, float]) -> dict | None:
+    """Both scores and the panel label for one test event; None if the panel is tied."""
+    panel_claims = [c for c in claims if c["outlet_id"] in panel]
+    other_claims = [c for c in claims if c["outlet_id"] not in panel]
+    panel_mean = float(np.mean([c["observation"] for c in panel_claims]))
+    if panel_mean == 0.5:
+        return None
+    obs = [c["observation"] for c in other_claims]
+    weights = [reliability.get(c["outlet_id"], UNSEEN_WEIGHT) for c in other_claims]
+    return {
+        "n_non_anchor": len(other_claims),
+        "n_non_anchor_outlets": len(_outlets(other_claims)),
+        "n_unseen_outlets": len(_outlets(other_claims) - reliability.keys()),
+        "n_anchor": len(panel_claims),
+        "anchor_label": int(panel_mean > 0.5),
+        "naive_score": float(np.mean(obs)),
+        "reliability_score": float(sum(w * o for w, o in zip(weights, obs)) / sum(weights)),
+    }
+
+
+def accuracy(rows: list[dict], key: str) -> float:
+    """Thresholded accuracy; a score of exactly 0.5 predicts nothing and earns half credit."""
+    return float(
+        np.mean(
+            [0.5 if r[key] == 0.5 else float((r[key] > 0.5) == r["anchor_label"]) for r in rows]
+        )
+    )
+
+
+def run_split(
+    claims_by_event: dict[int, list[dict]], panel: set[int], seed: int = SEED, restarts: int = 5
+) -> dict:
+    """One seeded train/test split: fit weights, score test events, summarise."""
+    eligible = eligible_events(claims_by_event, panel)
+    train_ids, test_ids = split_events(eligible, seed)
+    train_claims = {
+        eid: [c for c in eligible[eid] if c["outlet_id"] not in panel] for eid in sorted(train_ids)
+    }
+    reliability, diagnostics = fit_reliability(train_claims, restarts)
+
+    scored = {eid: score_event(eligible[eid], panel, reliability) for eid in sorted(test_ids)}
+    rows = [{"event_id": eid, **row} for eid, row in scored.items() if row is not None]
+    if not rows:
+        raise ValueError("no test event could be scored against the panel")
+    test_outlets = {o for eid in test_ids for o in _outlets(eligible[eid]) - panel}
+
+    labels = np.array([r["anchor_label"] for r in rows])
+    summary = {
+        "split_seed": seed,
+        "n_eligible_events": len(eligible),
+        "n_train_events": len(train_claims),
+        "n_test_events": len(rows),
+        "n_test_events_dropped_panel_tie": len(scored) - len(rows),
+        "n_train_outlets": len(reliability),
+        "n_anchor_outlets": len(panel),
+        "n_test_outlets": len(test_outlets),
+        "n_test_outlets_unseen_in_train": len(test_outlets - reliability.keys()),
+        **diagnostics,
+        "naive_mae_vs_anchor": _mae(rows, "naive_score"),
+        "reliability_mae_vs_anchor": _mae(rows, "reliability_score"),
+        "naive_accuracy_vs_anchor": accuracy(rows, "naive_score"),
+        "reliability_accuracy_vs_anchor": accuracy(rows, "reliability_score"),
+        # Base rate: a constant prediction of 1 has this MAE and 1 minus this accuracy.
+        "always_one_mae_vs_anchor": float(np.mean(1 - labels)),
+    }
+    return {"summary": summary, "per_event": rows}
+
+
+def _mae(rows: list[dict], key: str) -> float:
+    return float(np.mean([abs(r[key] - r["anchor_label"]) for r in rows]))
 
 
 def main() -> None:
-    conn = sqlite3.connect(DB_PATH)
-    rng = random.Random(SEED)
+    parser = argparse.ArgumentParser(description=__doc__.strip().splitlines()[0])
+    parser.add_argument("--db", default="stapled.db", help="aligned database")
+    parser.add_argument("--out", required=True, help="result JSON; must not exist yet")
+    parser.add_argument("--seed", type=int, default=SEED, help="split seed")
+    parser.add_argument("--note", help="free text stored in the result, such as what the run is not")
+    parser.add_argument("--panel-csv", nargs="+", help="read fact ratings from these CSV files")
+    args = parser.parse_args()
 
-    claims_by_event = load_real_claims(conn)
-    anchor_outlets = get_anchor_outlets(conn)
-    print(f"loaded {len(claims_by_event)} real events, {len(anchor_outlets)} anchor outlets")
+    out_path = Path(args.out)
+    if out_path.exists():
+        parser.error(f"{out_path} exists; choose a new path so that no result is overwritten")
 
-    # Only events with enough distinct outlets to have both a non-anchor
-    # weighting signal and an anchor-side proxy label.
-    eligible_events = {}
-    for eid, claims in claims_by_event.items():
-        outlets_here = {c["outlet_id"] for c in claims}
-        if len(outlets_here) >= MIN_OUTLETS_PER_EVENT and outlets_here & anchor_outlets:
-            eligible_events[eid] = claims
-    print(f"{len(eligible_events)} events have >= {MIN_OUTLETS_PER_EVENT} outlets and >=1 anchor outlet")
-
-    event_ids = sorted(eligible_events.keys())
-    rng.shuffle(event_ids)
-    split = int(len(event_ids) * TRAIN_FRACTION)
-    train_ids, test_ids = set(event_ids[:split]), set(event_ids[split:])
-    print(f"train events: {len(train_ids)}  test events: {len(test_ids)}")
-
-    # --- Fit reliability on TRAIN events only, EXCLUDING anchor outlets
-    # from the fit entirely (finding 3: no leakage from the validation panel
-    # into the weights being validated).
-    train_claims = {
-        eid: [c for c in claims if c["outlet_id"] not in anchor_outlets]
-        for eid, claims in eligible_events.items()
-        if eid in train_ids
-    }
-    train_claims = {eid: c for eid, c in train_claims.items() if len(c) >= 2}
-
-    train_outlets = sorted({c["outlet_id"] for claims in train_claims.values() for c in claims})
-    outlet_idx = {o: i for i, o in enumerate(train_outlets)}
-    config = RunConfig(max_iter=200, tol=1e-6, restarts=5, concentration_threshold=0.9)
-
-    best, best_ll = None, -np.inf
-    for r in range(config.restarts):
-        run = _run_em_single(train_claims, train_outlets, outlet_idx, config, seed=SEED + r)
-        if run and run["status"] != "degenerate" and run["log_likelihood"] > best_ll:
-            best_ll, best = run["log_likelihood"], run
-    if best is None:
-        raise SystemExit("EM failed to converge on train split without degeneracy")
-    print(f"train EM: status={best['status']} iters={best['iterations']} ll={best_ll:.2f}")
-
-    reliability = {
-        train_outlets[i]: float((best["sens"][i] + best["spec"][i]) / 2)
-        for i in range(len(train_outlets))
-    }
-
-    # --- Score TEST events under both schemes, using only non-anchor
-    # outlets' claims for the weighting itself, then compare to the
-    # anchor panel's own majority assertion (held out, independent).
-    rows = []
-    for eid in sorted(test_ids):
-        claims = eligible_events[eid]
-        anchor_claims = [c for c in claims if c["outlet_id"] in anchor_outlets]
-        non_anchor_claims = [c for c in claims if c["outlet_id"] not in anchor_outlets]
-        if not anchor_claims or len(non_anchor_claims) < 2:
-            continue
-
-        anchor_label = 1 if np.mean([c["observation"] for c in anchor_claims]) >= 0.5 else 0
-
-        naive_score = float(np.mean([c["observation"] for c in non_anchor_claims]))
-
-        weights = [reliability.get(c["outlet_id"], 0.5) for c in non_anchor_claims]
-        obs = [c["observation"] for c in non_anchor_claims]
-        w_sum = sum(weights)
-        reliability_score = float(sum(w * o for w, o in zip(weights, obs)) / w_sum) if w_sum > 0 else naive_score
-
-        rows.append(
-            {
-                "event_id": eid,
-                "n_non_anchor": len(non_anchor_claims),
-                "n_anchor": len(anchor_claims),
-                "anchor_label": anchor_label,
-                "naive_score": naive_score,
-                "reliability_score": reliability_score,
-            }
-        )
-
-    print(f"{len(rows)} test events scored against an anchor panel")
-
-    naive_err = [abs(r["naive_score"] - r["anchor_label"]) for r in rows]
-    rel_err = [abs(r["reliability_score"] - r["anchor_label"]) for r in rows]
-    naive_acc = np.mean([(r["naive_score"] >= 0.5) == bool(r["anchor_label"]) for r in rows])
-    rel_acc = np.mean([(r["reliability_score"] >= 0.5) == bool(r["anchor_label"]) for r in rows])
-
+    conn = sqlite3.connect(args.db)
+    claims, panel = load_real_claims(conn), get_panel_outlets(conn, args.panel_csv)
+    result = run_split(claims, panel, args.seed)
+    names = dict(conn.execute("SELECT id, name FROM outlet"))
     result = {
-        "n_train_events": len(train_claims),
-        "n_test_events": len(rows),
-        "n_train_outlets": len(train_outlets),
-        "n_anchor_outlets": len(anchor_outlets),
-        "train_em_status": best["status"],
-        "naive_mae_vs_anchor": float(np.mean(naive_err)),
-        "reliability_mae_vs_anchor": float(np.mean(rel_err)),
-        "naive_accuracy_vs_anchor": float(naive_acc),
-        "reliability_accuracy_vs_anchor": float(rel_acc),
+        "note": args.note,
+        "n_events": len(claims),
+        "panel_outlets": sorted(names[o] for o in panel),
+        **result,
     }
-    print(json.dumps(result, indent=2))
-
-    out_path = Path("results_us/ab_test_reliability_pyramid.json")
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(json.dumps({"summary": result, "per_event": rows}, indent=2))
+    out_path.write_text(json.dumps(result, indent=2) + "\n")
+    print(json.dumps(result["summary"], indent=2))
     print(f"wrote {out_path}")
 
 
