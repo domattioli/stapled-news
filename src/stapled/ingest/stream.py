@@ -274,34 +274,61 @@ def _split_plain_records(text: str) -> list[str]:
 
 def dedup_new_articles(conn: sqlite3.Connection, article_ids: list[int]) -> None:
     """
-    Insert article_ids into simhash_bucket (4 bands × 16-bit buckets).
-    Do NOT re-cluster; just bucket the new IDs for incremental joins later.
+    Cluster article_ids against every article seen so far, using simhash_bucket
+    (4 bands × 16-bit buckets) to find candidates without re-reading the table.
+
+    Sets dedup_cluster_id by the same rule as dedup_articles, so streaming a
+    corpus in batches gives the clusters one batch run would give. Articles that
+    were loaded without streaming are added to simhash_bucket first. Passing an
+    article again changes nothing.
 
     Args:
         conn: Database connection
-        article_ids: List of article IDs to bucket
+        article_ids: List of article IDs to cluster
     """
-    from stapled.ingest.dedup import _get_band_bits, _simhash
+    from stapled.ingest.dedup import _get_band_bits, _join_clusters, _simhash
 
-    cursor = conn.execute(
-        "SELECT id, body FROM article WHERE id IN ({})".format(
-            ",".join("?" * len(article_ids))
-        ),
-        article_ids,
+    if not article_ids:
+        return
+
+    unbucketed = conn.execute(
+        """SELECT id, body FROM article
+           WHERE id NOT IN (SELECT article_id FROM simhash_bucket WHERE band = 0)"""
     )
-    articles = cursor.fetchall()
-
-    for article_id, body in articles:
+    for article_id, body in unbucketed.fetchall():
         h = _simhash(body)
-        for band in range(4):
-            bucket_bits = _get_band_bits(h, band)
-            conn.execute(
-                """INSERT OR IGNORE INTO simhash_bucket (band, bucketkey, article_id)
-                   VALUES (?, ?, ?)""",
-                (band, bucket_bits, article_id),
-            )
+        conn.executemany(
+            """INSERT OR IGNORE INTO simhash_bucket (band, bucketkey, article_id)
+               VALUES (?, ?, ?)""",
+            [(band, _get_band_bits(h, band), article_id) for band in range(4)],
+        )
 
-    conn.commit()
+    # One bound value per statement: a batch can exceed SQLite's variable limit.
+    hashes: dict[int, int] = {}
+    cluster_of: dict[int, int | None] = {}
+
+    def load(article_id: int) -> None:
+        if article_id not in hashes:
+            body, cluster_id = conn.execute(
+                "SELECT body, dedup_cluster_id FROM article WHERE id = ?", (article_id,)
+            ).fetchone()
+            hashes[article_id] = _simhash(body)
+            cluster_of[article_id] = cluster_id
+
+    pairs = []
+    for article_id in article_ids:
+        load(article_id)
+        for band in range(4):
+            candidates = conn.execute(
+                "SELECT article_id FROM simhash_bucket WHERE band = ? AND bucketkey = ?",
+                (band, _get_band_bits(hashes[article_id], band)),
+            )
+            for (candidate_id,) in candidates.fetchall():
+                if candidate_id != article_id:
+                    load(candidate_id)
+                    pairs.append((article_id, candidate_id))
+
+    _join_clusters(conn, cluster_of, hashes, pairs)
 
 
 def _init_cursor(conn: sqlite3.Connection, url: str) -> int:
