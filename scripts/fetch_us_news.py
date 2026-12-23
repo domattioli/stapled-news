@@ -235,9 +235,9 @@ def main():
         rows.setdefault(u, r)
     probe_hf(report)
 
-    # Accumulate across runs: prior corpus rows are kept (URL-keyed).
-    for u, r in prior_rows.items():
-        rows.setdefault(u, r)
+    # Accumulate across runs: prior corpus rows are kept (URL-keyed). A story
+    # still in a feed keeps the date it was first seen, as in the Supabase upsert.
+    rows |= prior_rows
     buf = io.StringIO()
     w = csv.writer(buf)
     w.writerow(FIELDS)

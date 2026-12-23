@@ -109,3 +109,11 @@ def test_supabase_mode_ignores_and_keeps_the_local_corpus(fetch, tmp_path, monke
     fetch.main()
     assert out.read_bytes() == b"damaged"
     assert set(_rows(tmp_path / "fetch-latest.csv.gz")) == {"http://p.com/new", "http://a.com/7"}
+
+
+def test_story_seen_again_keeps_its_first_date(fetch, tmp_path):
+    """seendate becomes published_at. The Supabase upsert keeps the first row too."""
+    out = tmp_path / "headlines.csv.gz"
+    out.write_bytes(gzip.compress(PRIOR.encode()))
+    fetch.main()
+    assert _rows(out)["http://a.com/7"]["seendate"] == "20260101T000000Z"
