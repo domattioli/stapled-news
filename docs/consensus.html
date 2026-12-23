@@ -1050,6 +1050,20 @@
             return !!el;
         }
 
+        // Headlines and outlet names come from third-party feeds, and some feeds
+        // deliver them HTML-escaped. Decode them (a textarea holds text, it never
+        // runs markup) and insert the result as text, not as innerHTML.
+        function plainText(s) {
+            const box = document.createElement('textarea');
+            box.innerHTML = s == null ? '' : String(s);
+            return box.value;
+        }
+
+        // Plotly reads a small HTML subset in hover labels and annotations.
+        function plotText(s) {
+            return s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+        }
+
         // Responsive resize handler
         let chartsDrawn = {hero: false, ranking: false, weekly: false, leanAxis: false, regional: false};
         window.addEventListener('resize', function() {
@@ -1072,7 +1086,10 @@
                     for (const item of topSyndicated) {
                         const div = document.createElement('div');
                         div.style.marginBottom = '10px';
-                        div.innerHTML = `<strong>${item.outlets}×</strong>: ${item.headline}`;
+                        const count = document.createElement('strong');
+                        count.textContent = `${item.outlets}×`;
+                        div.appendChild(count);
+                        div.appendChild(document.createTextNode(`: ${plainText(item.headline)}`));
                         container.appendChild(div);
                     }
                 }
@@ -1566,7 +1583,7 @@
                         'Separation: %{customdata[1]:.3f}<br>' +
                         'Headlines L: %{customdata[2]} vs R: %{customdata[3]}<extra></extra>',
                     customdata: perEvent.map(e => [
-                        e.consensus_headline,
+                        plotText(plainText(e.consensus_headline)),
                         e.separation || 0,
                         e.n_left || 0,
                         e.n_right || 0
@@ -1648,7 +1665,7 @@
 
                 // Add extremes annotations if data allows
                 if (leftmost && leftmost.consensus_headline) {
-                    const headline = leftmost.consensus_headline.substring(0, 50);
+                    const headline = plotText(plainText(leftmost.consensus_headline).substring(0, 50));
                     leanAxisLayout.annotations.push({
                         x: leftmost.position,
                         y: 0.5,
@@ -1663,7 +1680,7 @@
                     });
                 }
                 if (rightmost && rightmost.consensus_headline && rightmost.position !== leftmost.position) {
-                    const headline = rightmost.consensus_headline.substring(0, 50);
+                    const headline = plotText(plainText(rightmost.consensus_headline).substring(0, 50));
                     leanAxisLayout.annotations.push({
                         x: rightmost.position,
                         y: 0.5,
@@ -1806,8 +1823,11 @@
                         headline.className = 'card-headline-row';
                         headline.innerHTML = `
                             <div class="card-kicker">STAPLED HEADLINE · ${event.n_outlets} OUTLETS, ${shownCount} SHOWN</div>
-                            <p class="card-consensus-headline">${event.consensus_headline || '(consensus headline)'}</p>
                         `;
+                        const consensusLine = document.createElement('p');
+                        consensusLine.className = 'card-consensus-headline';
+                        consensusLine.textContent = plainText(event.consensus_headline) || '(consensus headline)';
+                        headline.appendChild(consensusLine);
                         card.appendChild(headline);
 
                         const membersDiv = document.createElement('div');
@@ -1821,7 +1841,7 @@
 
                             const outlet = document.createElement('div');
                             outlet.className = 'member-outlet';
-                            outlet.innerHTML = member.outlet || '';
+                            outlet.textContent = member.outlet || '';
 
                             // Add lean chip if lean5 is present
                             if (member.lean5) {

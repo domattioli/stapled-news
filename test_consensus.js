@@ -381,6 +381,22 @@ function checkFixedClaims(r, b) {
             Object.assign(g, { mean_distance: 0.3 + i / 10, ci_low: 0.29 + i / 10, ci_high: 0.31 + i / 10 });
         });
     });
+    await variant('headlines with markup and entities', (b) => {
+        const hostile = '<img src=x onerror=alert(1)> AT&amp;T&#8217;s <b>deal</b>';
+        b.events_detail[0].consensus_headline = hostile;
+        b.syndication.top_syndicated[0].headline = hostile;
+        b.consensus_lean.per_event.forEach((e) => { e.consensus_headline = hostile; });
+        b.events_detail[0].members[0].outlet = '<img src=x onerror=alert(1)>';
+    }, (r) => {
+        check(r.page.all((n) => n.attrs.src === 'x').length === 0, 'a headline was inserted as HTML');
+        const shown = '<img src=x onerror=alert(1)> AT&T’s <b>deal</b>';
+        for (const where of ['syndication-list', 'explorer-container']) {
+            check(r.find(where).visibleText.includes(shown), `#${where} does not show the headline as written`);
+        }
+        const labels = r.charts['lean-axis-plot'].layout.annotations.map((a) => a.text)
+            .concat(r.charts['lean-axis-plot'].traces[0].customdata.map((d) => d[0]));
+        check(labels.every((t) => !/<(img|b)\b/.test(t)), 'a headline reaches Plotly as markup');
+    });
 
     scenario = 'bundle missing';
     const offline = await render(html, new Error('404'));
