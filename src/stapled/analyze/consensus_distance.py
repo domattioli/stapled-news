@@ -1,14 +1,28 @@
 """Consensus distance analysis for event headline variance across outlets."""
 
+import html
 import re
 import sqlite3
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import datetime
 
 import numpy as np
 from scipy.sparse import csr_matrix, hstack
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.preprocessing import normalize
+
+
+def normalize_headline(title: str | None) -> str:
+    """Key under which two headlines count as the same wire copy: lowercased,
+    with every whitespace run collapsed to one space."""
+    return re.sub(r"\s+", " ", (title or "").strip().lower())
+
+
+def headline_text(title: str | None) -> str:
+    """The headline as a reader sees it. Some feeds deliver it HTML-escaped
+    ("Trump&#8217;s", "&lt;i&gt;Time&lt;/i&gt;"); left alone, the entity digits
+    become words ("8217") that only those outlets appear to use."""
+    return re.sub(r"</?[a-zA-Z][^<>]*>", "", html.unescape(title or ""))
 
 
 def build_event_vectors(titles: list[str]) -> tuple[dict, csr_matrix]:
@@ -58,7 +72,9 @@ def build_event_vectors(titles: list[str]) -> tuple[dict, csr_matrix]:
     return (vectorizer_dict, combined)
 
 
-def _lean_bucket_weights(outlet_names: list[str]) -> np.ndarray:
+def _lean_bucket_weights(
+    outlet_names: list[str], votes: np.ndarray | None = None
+) -> np.ndarray:
     """
     Per-article weights so each ideological bucket present among an event's
     outlets (left / center / right / unrated, via PANEL_LEAN) contributes
@@ -66,15 +82,68 @@ def _lean_bucket_weights(outlet_names: list[str]) -> np.ndarray:
     that happens to include more outlets or articles from one camp than
     another (e.g. a corpus with more left-rated than right-rated outlets)
     mechanically defining "consensus" as that camp's wording. Within a
-    bucket, articles split that bucket's share evenly; the caller combines
-    this with syndication weight for wire-copy dedup.
+    bucket, articles split that bucket's share in proportion to `votes`
+    (default: one vote each).
+
+    Wire-copy dedup must come in through `votes`, never as a factor on the
+    result: multiplying afterwards shrinks a bucket's total by however much
+    wire copy it carries, and the buckets are no longer equal. A bucket whose
+    votes are all zero has no say and takes no share.
     """
     buckets = [PANEL_LEAN.get(o, "unrated") for o in outlet_names]
-    bucket_n: dict[str, int] = {}
-    for b in buckets:
-        bucket_n[b] = bucket_n.get(b, 0) + 1
-    share = 1.0 / len(bucket_n)
-    return np.array([share / bucket_n[b] for b in buckets])
+    if votes is None:
+        votes = np.ones(len(outlet_names))
+    totals: dict[str, float] = {}
+    for b, v in zip(buckets, votes):
+        totals[b] = totals.get(b, 0.0) + float(v)
+    n_voting = sum(1 for t in totals.values() if t > 0)
+    return np.array([
+        v / totals[b] / n_voting if totals[b] > 0 else 0.0 for b, v in zip(buckets, votes)
+    ])
+
+
+def syndication_votes(titles: list[str]) -> np.ndarray:
+    """1/k for a headline carried verbatim k times (case and spacing ignored), so
+    one AP wire story run by k outlets casts one vote in the consensus, not k."""
+    keys = [normalize_headline(t) for t in titles]
+    copies = Counter(keys)
+    return np.array([1.0 / copies[k] for k in keys])
+
+
+def consensus_weights(
+    outlet_names: list[str],
+    titles: list[str],
+    article_weights: np.ndarray | None = None,
+    lean_balanced: bool = True,
+) -> np.ndarray:
+    """Per-article weights that define an event's consensus centroid: one vote per
+    wire headline, then equal weight per camp. Everything that refers to "the
+    consensus" of an event must take its weights from here."""
+    votes = syndication_votes(titles)
+    if article_weights is not None:
+        votes = votes * article_weights
+    return _lean_bucket_weights(outlet_names, votes) if lean_balanced else votes
+
+
+def _unit(v: np.ndarray) -> np.ndarray:
+    n = np.linalg.norm(v)
+    return v / n if n > 0 else v
+
+
+def _event_members(conn: sqlite3.Connection, event_id: int) -> tuple[list, list, list]:
+    """(article ids, outlet names, titles) of one event, in article order."""
+    members = conn.execute(
+        """
+        SELECT DISTINCT a.id, o.name, a.title
+        FROM claim c
+        JOIN article a ON c.article_id = a.id
+        JOIN outlet o ON a.outlet_id = o.id
+        WHERE c.event_id = ?
+        ORDER BY a.id
+        """,
+        (event_id,),
+    ).fetchall()
+    return [m[0] for m in members], [m[1] for m in members], [headline_text(m[2]) for m in members]
 
 
 def compute_distances(
@@ -127,52 +196,19 @@ def compute_distances(
     event_rows = []
 
     for event_id in event_ids:
-        # Load articles for this event
-        cursor = conn.execute(
-            """
-            SELECT DISTINCT a.id, o.name, a.title
-            FROM claim c
-            JOIN article a ON c.article_id = a.id
-            JOIN outlet o ON a.outlet_id = o.id
-            WHERE c.event_id = ?
-            ORDER BY a.id
-            """,
-            (event_id,),
-        )
-        members = cursor.fetchall()
+        article_ids, outlet_names, titles = _event_members(conn, event_id)
 
-        if not members:
+        if not titles:
             continue
-
-        article_ids = [m[0] for m in members]
-        outlet_names = [m[1] for m in members]
-        titles = [m[2] if m[2] else "" for m in members]
 
         # Vectorize all titles for this event
         _vectorizer_dict, vectors = build_event_vectors(titles)
 
-        # Syndication weighting: collapse exact-duplicate headlines (case/space
-        # normalized) so one AP wire story carried verbatim by N outlets counts
-        # as a single vote in the consensus, not N. Per-article distances below
-        # are still scored individually.
-        norm_titles = [re.sub(r"\s+", " ", (t or "").strip().lower()) for t in titles]
-        dup_counts = {}
-        for nt in norm_titles:
-            dup_counts[nt] = dup_counts.get(nt, 0) + 1
-        synd_w = np.array([1.0 / dup_counts[nt] for nt in norm_titles])
-        lean_w = _lean_bucket_weights(outlet_names) if lean_balanced else 1.0
-
-        if weights:
-            w = np.array([weights.get(aid, 1.0) for aid in article_ids]) * synd_w * lean_w
-        else:
-            w = synd_w * lean_w
-        w = w / w.sum()
-        centroid = vectors.T.dot(w)
-
-        # L2 normalize centroid
-        centroid_norm = np.linalg.norm(centroid)
-        if centroid_norm > 0:
-            centroid = centroid / centroid_norm
+        # Per-article distances below are still scored individually; only the
+        # say each article has in the centroid is collapsed.
+        article_w = np.array([weights.get(aid, 1.0) for aid in article_ids]) if weights else None
+        w = consensus_weights(outlet_names, titles, article_w, lean_balanced)
+        centroid = _unit(vectors.T.dot(w))
 
         # Compute distances
         distances = []
@@ -285,6 +321,23 @@ def aggregate_outlets(
     return results
 
 
+def _select_in_chunks(
+    conn: sqlite3.Connection, columns: str, table: str, key: str, values, chunk_size: int = 900
+) -> list:
+    """SELECT rows whose `key` is in `values`, a chunk at a time. SQLite caps the
+    bound variables per statement (999 before 3.32, 32,766 by default since), and
+    the analyzed corpus is larger than that."""
+    values = list(values)
+    rows = []
+    for i in range(0, len(values), chunk_size):
+        chunk = values[i : i + chunk_size]
+        marks = ",".join("?" * len(chunk))
+        rows.extend(
+            conn.execute(f"SELECT {columns} FROM {table} WHERE {key} IN ({marks})", chunk).fetchall()
+        )
+    return rows
+
+
 def weekly_series(
     conn: sqlite3.Connection,
     article_rows: list[dict],
@@ -308,31 +361,22 @@ def weekly_series(
     # Try fp_article_meta first (for frontpage data), fall back to article.published_at
     article_first_seen = {}
 
-    article_ids = tuple(row["article_id"] for row in article_rows)
+    article_ids = [row["article_id"] for row in article_rows]
     if not article_ids:
         return {}
 
     # Get URLs from article table
-    cursor = conn.execute(
-        "SELECT id, url, published_at FROM article WHERE id IN ({})".format(
-            ",".join("?" * len(article_ids))
-        ),
-        article_ids,
-    )
-    article_data = {row[0]: (row[1], row[2]) for row in cursor.fetchall()}
+    article_data = {
+        row[0]: (row[1], row[2])
+        for row in _select_in_chunks(conn, "id, url, published_at", "article", "id", article_ids)
+    }
 
     # Try to get first_seen from fp_article_meta
-    urls = tuple(v[0] for v in article_data.values())
-    if urls:
-        cursor = conn.execute(
-            "SELECT url, first_seen FROM fp_article_meta WHERE url IN ({})".format(
-                ",".join("?" * len(urls))
-            ),
-            urls,
-        )
-        fp_meta = {row[0]: row[1] for row in cursor.fetchall()}
-    else:
-        fp_meta = {}
+    urls = [v[0] for v in article_data.values()]
+    fp_meta = {
+        row[0]: row[1]
+        for row in _select_in_chunks(conn, "url, first_seen", "fp_article_meta", "url", urls)
+    }
 
     # Build article_first_seen using fp_meta if available, else published_at
     for article_id, (url, published_at) in article_data.items():
@@ -393,13 +437,15 @@ def validate_planted(data_dict: dict) -> dict:
     - "noise": the consensus headline of a DIFFERENT event (derangement shift;
       expected distance well above the copier)
 
-    Gate: copier_mean < 0.1 AND noise_mean > copier_mean + 0.3.
+    Gate: the copier sits inside the real articles' distance distribution and the
+    noise outside it (copier_mean < corpus_mean < noise_mean), with
+    noise_mean > copier_mean + 0.3.
 
     Args:
         data_dict: Output dict from compute_distances (articles carry title+event_id)
 
     Returns:
-        {copier_mean, noise_mean, gate_pass}
+        {copier_mean, noise_mean, corpus_mean, gate_pass}
     """
     articles = data_dict["articles"]
     events = data_dict["events"]
@@ -418,7 +464,7 @@ def validate_planted(data_dict: dict) -> dict:
     member_titles = [r["title"] for r in articles]
     all_titles = member_titles + [consensus_map[e] for e in event_ids]
     _, vectors = build_event_vectors(all_titles)
-    title_vec = {t: vectors[i] for i, t in enumerate(all_titles)}
+    title_row = {t: i for i, t in enumerate(all_titles)}
 
     # Derangement: noise headline for event i = consensus of event i+1 (cyclic).
     noise_map = {
@@ -432,20 +478,21 @@ def validate_planted(data_dict: dict) -> dict:
         members = event_articles.get(event_id, [])
         if not members:
             continue
-        # Real centroid from actual member titles (uniform weights).
-        mat = np.vstack([
-            np.asarray(title_vec[m["title"]].todense()).flatten() for m in members
-        ])
-        centroid = mat.mean(axis=0)
+        # Real centroid from actual member titles (uniform weights). Kept sparse:
+        # one event can hold tens of thousands of headlines.
+        rows = [title_row[m["title"]] for m in members]
+        centroid = np.asarray(vectors[rows].mean(axis=0)).ravel()
         norm = np.linalg.norm(centroid)
         if norm == 0:
             continue
         centroid = centroid / norm
 
-        copier_vec = np.asarray(title_vec[consensus_map[event_id]].todense()).flatten()
-        noise_vec = np.asarray(title_vec[noise_map[event_id]].todense()).flatten()
-        copier_distances.append(1.0 - float(np.dot(copier_vec, centroid)))
-        noise_distances.append(1.0 - float(np.dot(noise_vec, centroid)))
+        copier, noise = (
+            vectors[title_row[headline]].dot(centroid).item()
+            for headline in (consensus_map[event_id], noise_map[event_id])
+        )
+        copier_distances.append(1.0 - copier)
+        noise_distances.append(1.0 - noise)
 
     if not copier_distances:
         return {"copier_mean": 0.0, "noise_mean": 0.0, "gate_pass": False}
@@ -474,8 +521,10 @@ def validate_planted(data_dict: dict) -> dict:
     }
 
 
+SPLIT_HALF_MIN_OUTLETS = 9
+
+
 def validate_split_half(
-    conn: sqlite3.Connection,
     article_rows: list[dict],
     seed: int = 42,
 ) -> dict:
@@ -484,10 +533,11 @@ def validate_split_half(
 
     Splits qualifying events randomly into two halves. For each outlet,
     computes mean_distance in each half (only if >=10 articles in both halves).
-    Reports Spearman ρ and passes if ρ >= 0.6.
+    Reports Spearman ρ and passes if ρ >= 0.6 over enough outlets to mean
+    something: two outlets always give ρ = ±1, and only from about 9 outlets on is
+    ρ = 0.6 unlikely (below 5%) for rankings that have nothing in common.
 
     Args:
-        conn: SQLite connection
         article_rows: Output "articles" from compute_distances
         seed: Random seed for reproducible split
 
@@ -495,50 +545,13 @@ def validate_split_half(
         {
             rho: float (Spearman correlation),
             n_outlets: int (outlets with >=10 articles in BOTH halves),
-            gate_pass: bool (rho >= 0.6)
+            gate_pass: bool (rho >= 0.6 and n_outlets >= SPLIT_HALF_MIN_OUTLETS)
         }
     """
     from scipy.stats import spearmanr
 
-    # Get event_id -> ISO week for each article
-    article_week = {}
-
-    article_ids = tuple(row["article_id"] for row in article_rows)
-    if not article_ids:
+    if not article_rows:
         return {"rho": 0.0, "n_outlets": 0, "gate_pass": False}
-
-    # Get URLs and published_at from article table
-    cursor = conn.execute(
-        "SELECT id, url, published_at FROM article WHERE id IN ({})".format(
-            ",".join("?" * len(article_ids))
-        ),
-        article_ids,
-    )
-    article_data = {row[0]: (row[1], row[2]) for row in cursor.fetchall()}
-
-    # Try to get first_seen from fp_article_meta
-    urls = tuple(v[0] for v in article_data.values())
-    if urls:
-        cursor = conn.execute(
-            "SELECT url, first_seen FROM fp_article_meta WHERE url IN ({})".format(
-                ",".join("?" * len(urls))
-            ),
-            urls,
-        )
-        fp_meta = {row[0]: row[1] for row in cursor.fetchall()}
-    else:
-        fp_meta = {}
-
-    # Build article_week using fp_meta if available, else published_at
-    for article_id, (url, published_at) in article_data.items():
-        ts = fp_meta.get(url) or published_at
-        if ts:
-            try:
-                dt = datetime.fromisoformat(ts)
-                iso_week = dt.strftime("%G-W%V")
-                article_week[article_id] = iso_week
-            except (ValueError, AttributeError):
-                pass
 
     # Extract unique events and randomly split them
     unique_events = {row["event_id"] for row in article_rows}
@@ -587,7 +600,7 @@ def validate_split_half(
         rho, _ = spearmanr(means1, means2)
         n_outlets = len(valid_outlets)
 
-    gate_pass = rho >= 0.6
+    gate_pass = rho >= 0.6 and n_outlets >= SPLIT_HALF_MIN_OUTLETS
 
     return {
         "rho": float(rho) if not np.isnan(rho) else 0.0,
@@ -596,7 +609,12 @@ def validate_split_half(
     }
 
 
-def token_impacts(member_titles: list[str], max_events_tokens: int = 40) -> list[list[dict]]:
+def token_impacts(
+    member_titles: list[str],
+    max_events_tokens: int = 40,
+    weights: np.ndarray | None = None,
+    rows: list[int] | None = None,
+) -> list[list[dict]]:
     """
     Per-headline word-level attribution of distance from the event centroid.
 
@@ -604,20 +622,25 @@ def token_impacts(member_titles: list[str], max_events_tokens: int = 40) -> list
       weight    — the word's share of the headline's vector mass (Σ a_f², features
                   attributed to the word; bigram features split between both words,
                   char_wb n-grams assigned to the word containing them)
-      alignment — the fraction of that mass that overlaps the (uniform) member
-                  centroid (Σ a_f·c_f / Σ a_f²), in [0, ~1]. Low alignment with
+      alignment — the fraction of that mass that overlaps the member centroid
+                  (Σ a_f·c_f / Σ a_f²), in [0, ~1]. Low alignment with
                   high weight marks the words pushing the headline away from
                   consensus; high alignment marks shared-with-consensus wording.
 
-    Returns one list per member title: [{token, weight, alignment}], tokens in
-    original order, weights normalized per headline to sum to 1.
+    So 1 - Σ weight·alignment over a headline's words is its distance from the
+    centroid (up to the cap of alignment at 1), provided the centroid is the
+    one the distance was measured from:
+    pass every title of the event and its consensus_weights as `weights`
+    (default: uniform). `rows` limits the attribution, which is the slow part,
+    to those title indices.
+
+    Returns one list per attributed title: [{token, weight, alignment}], tokens
+    in original order, weights normalized per headline to sum to 1.
     """
     vec_dict, vectors = build_event_vectors(member_titles)
-    dense = np.asarray(vectors.todense())
-    centroid = dense.mean(axis=0)
-    norm = np.linalg.norm(centroid)
-    if norm > 0:
-        centroid = centroid / norm
+    if weights is None:
+        weights = np.ones(len(member_titles))
+    centroid = _unit(vectors.T.dot(weights))
 
     word_vec = vec_dict["word"]
     char_vec = vec_dict["char"]
@@ -626,8 +649,9 @@ def token_impacts(member_titles: list[str], max_events_tokens: int = 40) -> list
     n_word = len(word_features)
 
     out = []
-    for i, title in enumerate(member_titles):
-        a = dense[i]
+    for i in range(len(member_titles)) if rows is None else rows:
+        title = member_titles[i]
+        a = vectors[i].toarray().ravel()
         tokens = re.findall(r"\w[\w'’-]*", title)
         lowered = [t.lower() for t in tokens]
         toward = np.zeros(len(tokens))
@@ -813,52 +837,37 @@ def consensus_lean_axis(conn, min_outlets: int = 5, seed: int = 42, n_boot: int 
 
     per_event = []
     for eid in event_ids:
-        members = conn.execute(
-            """
-            SELECT DISTINCT o.name, a.title FROM claim c
-            JOIN article a ON c.article_id = a.id
-            JOIN outlet o ON a.outlet_id = o.id
-            WHERE c.event_id = ? ORDER BY a.id
-            """,
-            (eid,),
-        ).fetchall()
-        leans = [PANEL_LEAN.get(o) for o, _ in members]
+        _, outlet_names, titles = _event_members(conn, eid)
+        leans = [PANEL_LEAN.get(o) for o in outlet_names]
         if leans.count("left") < 1 or leans.count("right") < 1:
             continue
-        titles = [t or "" for _, t in members]
+        # Same vectors and same weights as compute_distances, so C below is the
+        # consensus the rest of the analysis measures distance from.
         _, vecs = build_event_vectors(titles)
-        dense = np.asarray(vecs.todense())
 
-        def _centroid(mask, dense=dense):
-            sub = dense[mask]
-            v = sub.mean(axis=0)
-            n = np.linalg.norm(v)
-            return v / n if n > 0 else v
+        # Wire copy carried by many outlets of one camp is one vote for that
+        # camp's wording. Copies in other camps do not count: what the left runs
+        # must not change how the right words the story.
+        def _camp_centroid(camp, leans=leans, titles=titles, vecs=vecs):
+            rows = [i for i, le in enumerate(leans) if le == camp]
+            return _unit(vecs[rows].T.dot(syndication_votes([titles[i] for i in rows])))
 
-        Lmask = np.array([le == "left" for le in leans])
-        Rmask = np.array([le == "right" for le in leans])
-        L = _centroid(Lmask)
-        R = _centroid(Rmask)
-        outlet_names = [o for o, _ in members]
-        lean_w = _lean_bucket_weights(outlet_names)
-        C_vec = dense.T.dot(lean_w)
-        C_norm = np.linalg.norm(C_vec)
-        C = C_vec / C_norm if C_norm > 0 else C_vec
+        L = _camp_centroid("left")
+        R = _camp_centroid("right")
+        C = _unit(vecs.T.dot(consensus_weights(outlet_names, titles)))
         axis = R - L
         sep = float(np.linalg.norm(axis))
         if sep < 1e-9:
             continue
         t = float(np.dot(C - L, axis) / np.dot(axis, axis))
-        # consensus headline = full-centroid nearest member
-        dists = [1.0 - float(np.dot(dense[i] / (np.linalg.norm(dense[i]) or 1), C))
-                 for i in range(len(titles))]
         per_event.append({
             "event_id": eid,
             "position": round(t, 4),
             "separation": round(sep, 4),
-            "n_left": int(Lmask.sum()),
-            "n_right": int(Rmask.sum()),
-            "consensus_headline": titles[int(np.argmin(dists))],
+            "n_left": leans.count("left"),
+            "n_right": leans.count("right"),
+            # consensus headline = full-centroid nearest member
+            "consensus_headline": titles[int(np.argmax(vecs.dot(C)))],
         })
 
     out = {"per_event": per_event, "n_events_scored": len(per_event)}
