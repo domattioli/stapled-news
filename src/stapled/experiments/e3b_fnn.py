@@ -237,7 +237,8 @@ def _compute_auc(mostly_real, mostly_fake):
     Returns:
         float in [0, 1]
     """
-    # Fraction of (real, fake) pairs where real > fake
+    # Fraction of (real, fake) pairs where real > fake; a tie counts one half, so that
+    # equal scores give 0.5 (no information) and not 0 (perfect inversion).
     n_pairs = len(mostly_real) * len(mostly_fake)
     if n_pairs == 0:
         return 0.5
@@ -247,6 +248,8 @@ def _compute_auc(mostly_real, mostly_fake):
         for f_rel in mostly_fake:
             if r_rel > f_rel:
                 n_correct += 1
+            elif r_rel == f_rel:
+                n_correct += 0.5
 
     return float(n_correct) / n_pairs
 

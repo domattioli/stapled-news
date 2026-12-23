@@ -2,6 +2,9 @@
 
 import json
 
+import pytest
+from sklearn.metrics import roc_auc_score
+
 from stapled.db import connect
 from stapled.experiments import e3b_fnn
 from stapled.experiments.runner import run_experiment
@@ -399,3 +402,34 @@ def test_auc_computation():
     mostly_fake = [0.5]
     auc = e3b_fnn._compute_auc(mostly_real, mostly_fake)
     assert auc == 0.5
+
+
+def test_auc_counts_a_tie_as_one_half():
+    """Outlets at the same score carry no order: that is chance, not inversion."""
+    assert e3b_fnn._compute_auc([0.5] * 4, [0.5] * 3) == 0.5
+    real, fake = [0.9, 0.5, 0.5, 0.2], [0.5, 0.5, 0.3]
+    labels = [1] * len(real) + [0] * len(fake)
+    assert e3b_fnn._compute_auc(real, fake) == pytest.approx(roc_auc_score(labels, real + fake))
+
+
+def _scored(outlet, reliability, fake_share):
+    return {"outlet": outlet, "reliability": reliability, "fake_share": fake_share}
+
+
+def test_metrics_are_positive_when_reliability_follows_the_labels():
+    """rho compares reliability with the share of real articles, so agreement is +1, not -1."""
+    outlets = [_scored("a", 0.9, 0.0), _scored("b", 0.7, 0.4), _scored("c", 0.3, 1.0)]
+    metrics = e3b_fnn._compute_metrics(outlets, n_events_used=1)
+    assert metrics["spearman_rho"] == 1.0
+    assert metrics["auc_mostly_fake"] == 1.0
+
+
+def test_e3b_min_labeled_articles_filter_is_separate_from_min_obs(tmp_path):
+    """thin.com has one labeled article and one claim; min_obs=1 lets it pass, min_articles=2 does not."""
+    db_path = tmp_path / "thin.db"
+    _build_thin_db(db_path)
+    config = {"db_path": str(db_path), "min_obs": 1, "min_articles_per_outlet": 2}
+    metrics = e3b_fnn.run(config, seed=5, out_dir=str(tmp_path / "out"))["metrics"]
+    assert metrics["n_outlets_scored"] == 3
+    metrics = e3b_fnn.run({**config, "min_articles_per_outlet": 1}, seed=5, out_dir=str(tmp_path / "out"))["metrics"]
+    assert metrics["n_outlets_scored"] == 4
