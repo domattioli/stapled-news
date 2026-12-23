@@ -464,7 +464,7 @@ def _create_heatmap(results, out_path):
         for i in range(len(sorted_outlets)):
             for j in range(len(CATEGORY_KEYS)):
                 val = matrix[i, j]
-                text_color = "white" if val < 0.5 else "black"
+                text_color = "black" if val < 0.72 else "white"
                 ax.text(j, i, f"{val:.0%}", ha="center", va="center",
                        color=text_color, fontsize=8)
 
