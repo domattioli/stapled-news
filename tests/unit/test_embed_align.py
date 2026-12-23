@@ -483,5 +483,54 @@ def test_realign_failure_keeps_previous_alignment(test_db, monkeypatch):
     assert _event_ids(test_db, claim_ids) == before
 
 
+def _align_titles(conn, titles, **kwargs):
+    """Realign one claim per title, each from its own outlet. Returns event ids in title order."""
+    _outlets, claim_ids = _setup_test_data(
+        conn, [{"name": f"o{i}", "claims": [{"title": t}]} for i, t in enumerate(titles)]
+    )
+    realign_all(conn, **kwargs)
+    return _event_ids(conn, claim_ids)
+
+
+@pytest.mark.parametrize(
+    "titles",
+    [
+        ["senate passes sweeping budget bill", "Senate passes sweeping budget bill"],
+        ["Senate passes sweeping budget bill", "senate passes sweeping budget bill"],
+    ],
+)
+def test_lowercase_headline_merges_with_capitalized_copy(test_db, titles):
+    """A claim without entities can pair with one that has entities, in either order."""
+    first, second = _align_titles(test_db, titles)
+    assert first == second
+
+
+def test_disjoint_entities_need_higher_similarity(test_db):
+    """The same sentence about two different people is two stories, not one."""
+    titles = [
+        "Hillary Clinton visits flooded farm",
+        "Bernie Sanders visits flooded farm",
+        # Push both names over the block cap, so the two claims above are
+        # compared through their shared rare words.
+        *[f"Hillary Clinton topic{i} remark{i}" for i in range(3)],
+        *[f"Bernie Sanders subject{i} speech{i}" for i in range(3)],
+    ]
+    events = _align_titles(test_db, titles, max_block_size=3)
+    assert events[0] != events[1]
+
+
+@pytest.mark.parametrize("cap", [0, 25, 30])
+def test_block_cap_keeps_blocks_up_to_the_limit(test_db, cap):
+    """A block no larger than the cap (0 = no cap) still links its claims.
+
+    25 identical headlines share no word rare enough for the fallback, so the
+    entity block is the only way to find them.
+    """
+    events = _align_titles(
+        test_db, ["Springfield council approves annual budget"] * 25, max_block_size=cap
+    )
+    assert len(set(events)) == 1
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])

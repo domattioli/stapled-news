@@ -182,11 +182,11 @@ def realign_all(
         else set()
     )
 
-    # Second pass: index rare words for claims with no discriminative entity
-    # (none at all, or only oversized ones) so they still get blocking candidates.
-    for idx, entities in enumerate(claim_entities):
-        if any(e not in oversized_entities for e in entities):
-            continue
+    # Second pass: index rare words for ALL claims. Only claims without a
+    # discriminative entity look candidates up here, but they must be able to
+    # find claims that have one, or "senate passes budget" never meets
+    # "Senate passes budget".
+    for idx in range(len(claim_entities)):
         word_indices = word_matrix[idx].nonzero()[1]
         for word_idx in word_indices:
             if vocab_df[word_idx] <= rare_threshold:
