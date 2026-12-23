@@ -194,3 +194,54 @@ def test_swapped_solution_is_turned_round_as_a_whole(seed):
             sens, spec = reliability + bias / 2, reliability - bias / 2
             odds *= sens / (1 - spec) if obs else (1 - sens) / spec
         assert odds / (1 + odds) == pytest.approx(p1[event_id[e]], abs=1e-3)
+
+
+def test_claims_without_an_event_are_ignored():
+    events, _, _, _ = _planted_events(4)
+    results = []
+    for extra in (False, True):
+        conn, outlet_id, _ = _database(events)
+        if extra:
+            for i, outlet in enumerate(outlet_id.values()):
+                article_id = conn.execute(
+                    "INSERT INTO article (outlet_id, url) VALUES (?, ?)", (outlet, f"http://ex.com/x{i}")
+                ).lastrowid
+                conn.execute(
+                    "INSERT INTO claim (article_id, event_id, action, certainty) VALUES (?, NULL, 'occurred', 1.0)",
+                    (article_id,),
+                )
+        results.append(_run(conn, restarts=1))
+        conn.close()
+    assert results[0] == results[1]
+
+
+def test_missing_certainty_means_one_half_and_zero_means_no_evidence():
+    """NULL is unknown; 0 is a claim that says nothing, as in OnlineEM."""
+    events, states, _, _ = _planted_events(4, certainty=(0.5, 1.0))
+    posteriors = {}
+    for certainty in (None, 0.5, 0.0, "absent"):
+        # Outlet 0 reports every true state, with the certainty under test
+        corpus = [
+            [claim for claim in claims if claim[0] != 0]
+            + ([] if certainty == "absent" else [(0, int(state), certainty)])
+            for claims, state in zip(events, states)
+        ]
+        corpus = [claims for claims in corpus if len([c for c in claims if c[0] != 0]) >= 2]
+        conn, _, event_id = _database(corpus)
+        _, p1, _ = _run(conn, restarts=1)
+        posteriors[certainty] = [p1[event_id[e]] for e in range(len(corpus))]
+        conn.close()
+    assert posteriors[None] == posteriors[0.5]
+    assert posteriors[0.0] == pytest.approx(posteriors["absent"], abs=1e-3)
+    assert posteriors[0.5] != pytest.approx(posteriors["absent"], abs=1e-3)
+
+
+def test_real_claims_are_read_as_online_em_reads_them():
+    """'did-not-occur' is a denial, and a claim without an action is a report."""
+    events = [[(0, 1, 1.0), (1, 1, 1.0), (2, 1, 1.0)] for _ in range(2)]
+    for action, state in (("did-not-occur", 0), ("not-occurred", 0), (None, 1), ("occurred", 1)):
+        conn, _, event_id = _database(events)
+        conn.execute("UPDATE claim SET action = ? WHERE event_id = ?", (action, event_id[0]))
+        _, p1, _ = _run(conn, restarts=1)
+        assert (p1[event_id[0]] > 0.5) == bool(state), action
+        conn.close()

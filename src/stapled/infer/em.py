@@ -87,7 +87,7 @@ def _load_claims_by_event(
     if is_real:
         query = """
             SELECT c.event_id, a.outlet_id,
-                   CASE WHEN NOT c.action LIKE 'not-%' THEN 1 ELSE 0 END as observation,
+                   CASE WHEN c.action LIKE 'not-%' OR c.action IN ('did-not-occur', 'did not occur') THEN 0 ELSE 1 END as observation,
                    c.certainty, c.magnitude_value
             FROM claim c
             JOIN article a ON c.article_id = a.id
@@ -118,7 +118,7 @@ def _load_claims_by_event(
             {
                 "outlet_id": outlet_id,
                 "observation": obs,
-                "certainty": certainty if certainty else 0.5,
+                "certainty": certainty if certainty is not None else 0.5,
                 "magnitude": magnitude,
             }
         )
