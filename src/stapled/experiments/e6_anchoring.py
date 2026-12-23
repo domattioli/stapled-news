@@ -7,7 +7,6 @@ inverted regime (E3 measured AUC=0.0).
 """
 
 import os
-import shutil
 import tempfile
 from pathlib import Path
 
@@ -18,6 +17,7 @@ matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 
 from stapled.db import connect
+from stapled.experiments.runner import copy_db
 from stapled.infer.online_em import OnlineEM
 
 
@@ -51,7 +51,7 @@ def run(config: dict, seed: int, out_dir: str) -> dict:
         temp_db_path = tmp.name
 
     try:
-        shutil.copy(db_path, temp_db_path)
+        copy_db(db_path, temp_db_path)
         conn = connect(temp_db_path)
 
         # Get outlet IDs and outlet metadata (name, is_synthetic)
@@ -110,7 +110,7 @@ def run(config: dict, seed: int, out_dir: str) -> dict:
                 with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as tmp2:
                     budget_db_path = tmp2.name
                 try:
-                    shutil.copy(db_path, budget_db_path)
+                    copy_db(db_path, budget_db_path)
                     budget_conn = connect(budget_db_path)
 
                     budget_conn.execute("DELETE FROM em_suffstats")
@@ -199,19 +199,19 @@ def run(config: dict, seed: int, out_dir: str) -> dict:
         out_path.mkdir(parents=True, exist_ok=True)
         csv_path = out_path / "e6_anchoring.csv"
 
-        # Sort by budget
+        # Sort by budget. real_rank is a mean over anchor draws: write it unrounded.
         results.sort(key=lambda r: r["budget"])
 
         with open(csv_path, "w") as f:
             f.write("budget,auc,real_rank,reuters_reliability,mean_fake_reliability\n")
-            f.writelines(f"{int(r['budget'])},{r['auc']:.6f},{int(r['real_rank'])},"
+            f.writelines(f"{int(r['budget'])},{r['auc']:.6f},{r['real_rank']:g},"
                     f"{r['reuters_reliability']:.6f},{r['mean_fake_reliability']:.6f}\n" for r in results)
 
         # Compute metrics
         metrics = _compute_metrics(results, n_multi_outlet_events)
 
         # Create plot
-        png_path = _create_plot(results, out_path)
+        png_path = _create_plot(results, out_path, n_multi_outlet_events)
 
         conn.close()
 
@@ -368,7 +368,7 @@ def _compute_metrics(results, n_multi_outlet_events):
     return metrics
 
 
-def _create_plot(results, out_path):
+def _create_plot(results, out_path, n_multi_outlet_events):
     """Create fivethirtyeight line chart of AUC vs anchor budget."""
     import matplotlib as mpl
 
@@ -418,12 +418,12 @@ def _create_plot(results, out_path):
     ax.legend(loc='lower right', fontsize=10)
 
     caption = (
-        f"Anchoring k of {results[0]['mean_fake_reliability'] if results else 'N'} multi-outlet events "
+        f"Anchoring k of {n_multi_outlet_events} multi-outlet events "
         "breaks the labeling symmetry. Real outlet (reuters) vs synthetic (fake:*) classification."
     )
     ax.text(
         0.5,
-        -0.1,
+        -0.16,
         caption,
         transform=ax.transAxes,
         ha="center",

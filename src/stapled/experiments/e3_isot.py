@@ -6,7 +6,6 @@ Scoring: Separate real vs synthetic via estimated reliability, compute AUC.
 """
 
 import os
-import shutil
 import tempfile
 from pathlib import Path
 
@@ -18,6 +17,7 @@ import matplotlib.pyplot as plt
 
 from stapled.db import connect
 from stapled.experiments.e4_external import hard_claim_counts
+from stapled.experiments.runner import copy_db
 from stapled.infer.online_em import OnlineEM
 
 
@@ -45,7 +45,7 @@ def run(config: dict, seed: int, out_dir: str) -> dict:
         temp_db_path = tmp.name
 
     try:
-        shutil.copy(db_path, temp_db_path)
+        copy_db(db_path, temp_db_path)
         conn = connect(temp_db_path)
 
         # Clean suffstats/state to start fresh
@@ -200,9 +200,8 @@ def _compute_metrics(dedup_on_results, dedup_off_results, n_events_used=0):
         mean_rel = np.mean([r["reliability"] for r in dedup_on_results])
         metrics["mean_reliability_dedup_on"] = float(mean_rel)
 
-        # Inversion flag: majority capture (synthetic > real)
-        inversion_flag = float(mean_rel) < 0.5
-        metrics["inversion_flag"] = bool(inversion_flag)
+        # Inversion flag: majority capture (synthetic outlets score above the real one)
+        metrics["inversion_flag"] = bool(auc_dedup_on < 0.5)
 
         # Event count
         metrics["n_events_used"] = n_events_used

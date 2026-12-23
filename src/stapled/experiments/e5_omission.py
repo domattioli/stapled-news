@@ -7,7 +7,6 @@ Scoring: Combine EM sensitivity with coverage-rate audit on per-outlet × per-ca
 """
 
 import os
-import shutil
 import tempfile
 from collections import defaultdict
 from pathlib import Path
@@ -19,6 +18,7 @@ matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 
 from stapled.db import connect
+from stapled.experiments.runner import copy_db
 from stapled.infer.online_em import OnlineEM
 
 # Category label mapping (dataset → friendly name)
@@ -62,7 +62,7 @@ def run(config: dict, seed: int, out_dir: str) -> dict:
         temp_db_path = tmp.name
 
     try:
-        shutil.copy(db_path, temp_db_path)
+        copy_db(db_path, temp_db_path)
         conn = connect(temp_db_path)
 
         # Clean suffstats/state to start fresh
@@ -464,7 +464,7 @@ def _create_heatmap(results, out_path):
         for i in range(len(sorted_outlets)):
             for j in range(len(CATEGORY_KEYS)):
                 val = matrix[i, j]
-                text_color = "white" if val < 0.5 else "black"
+                text_color = "black" if val < 0.72 else "white"
                 ax.text(j, i, f"{val:.0%}", ha="center", va="center",
                        color=text_color, fontsize=8)
 

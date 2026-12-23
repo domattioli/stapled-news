@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>Stapled headline check: options</title>
+    <style>
+      :root { color-scheme: light dark; }
+      body { font: 16px/1.5 system-ui, sans-serif; margin: 16px; min-width: 320px; }
+      fieldset { border: 1px solid; border-radius: 4px; }
+      label { display: block; padding: 6px 0; }
+    </style>
+  </head>
+  <body>
+    <fieldset>
+      <legend>Headlines that look like clickbait or opinion</legend>
+      <label><input type="radio" name="mode" value="flag"> Mark them with a badge</label>
+      <label><input type="radio" name="mode" value="hide"> Hide them</label>
+      <label><input type="radio" name="mode" value="off"> Do nothing</label>
+    </fieldset>
+    <p id="status" role="status"></p>
+    <script src="options.js"></script>
+  </body>
+</html>

@@ -1,5 +1,6 @@
 """Unit tests for E6 anchor-budget sweep experiment."""
 
+import csv
 import json
 
 from stapled.db import connect
@@ -308,3 +309,92 @@ def test_e6_tolerates_unaligned_reuters_claims(tmp_path):
     entry = run_experiment("e6", e6_anchoring.run, config, seed=42, out_dir=str(tmp_path / "out"))
     assert set(entry["metrics"]["auc_by_budget"]) == {"0", "5"} or set(
         entry["metrics"]["auc_by_budget"]) == {0, 5}
+
+
+def _anchor_db(path, reuters_events, fake_events):
+    """Stream-like DB: event id lists for reuters, fake:x and fake:y."""
+    conn = connect(str(path))
+    reuters_id, fake_x_id, fake_y_id = (
+        conn.execute("INSERT INTO outlet (name, is_synthetic) VALUES (?, ?)", (name, synthetic)).lastrowid
+        for name, synthetic in (("reuters", 0), ("fake:x", 1), ("fake:y", 1))
+    )
+    pairs = [(reuters_id, e) for e in reuters_events]
+    pairs += [(outlet_id, e) for outlet_id in (fake_x_id, fake_y_id) for e in fake_events]
+    for event_id in sorted({e for _, e in pairs}):
+        conn.execute("INSERT INTO event (id) VALUES (?)", (event_id,))
+    for i, (outlet_id, event_id) in enumerate(pairs):
+        article_id = conn.execute(
+            "INSERT INTO article (outlet_id, url, title, body, published_at, ingest_status) "
+            "VALUES (?, ?, 't', 'b', '2024-01-01', 'ok')",
+            (outlet_id, f"u-{i}"),
+        ).lastrowid
+        conn.execute(
+            "INSERT INTO claim (article_id, event_id, action, certainty) VALUES (?, ?, 'occurred', 0.9)",
+            (article_id, event_id),
+        )
+    conn.commit()
+    conn.close()
+    return str(path)
+
+
+def test_caption_reports_event_count_not_a_reliability(tmp_path, monkeypatch):
+    """The caption says "k of N multi-outlet events": N is the event count."""
+    db_path = _anchor_db(tmp_path / "caption.db", range(1, 8), range(1, 8))
+    monkeypatch.setattr(e6_anchoring.plt, "close", lambda *args: None)
+    e6_anchoring.run({"db_path": db_path, "budgets": [0]}, seed=1, out_dir=str(tmp_path / "out"))
+    captions = [t.get_text() for t in e6_anchoring.plt.gcf().axes[0].texts]
+    monkeypatch.undo()
+    e6_anchoring.plt.close("all")
+    assert any("Anchoring k of 7 multi-outlet events" in c for c in captions), captions
+
+
+def test_csv_keeps_fraction_of_mean_rank(tmp_path, monkeypatch):
+    """real_rank is a mean over anchor draws: 2.6 must not be written as rank 2."""
+    db_path = _anchor_db(tmp_path / "rank.db", range(1, 8), range(1, 8))
+    ranks = iter([3, 3, 3, 2, 2])
+    monkeypatch.setattr(
+        e6_anchoring, "_run_em_and_score", lambda *args: (0.5, next(ranks), 0.5, 0.5)
+    )
+    e6_anchoring.run({"db_path": db_path, "budgets": [2], "n_seeds": 5}, seed=1, out_dir=str(tmp_path / "out"))
+    with open(tmp_path / "out" / "e6_anchoring.csv") as f:
+        rows = list(csv.DictReader(f))
+    assert float(rows[0]["real_rank"]) == 2.6
+
+
+def _recorded_anchors(monkeypatch, db_path, tmp_path, **config):
+    """Run E6 without EM and return, per anchor draw, {event_id: true_state}."""
+    draws = []
+
+    def record(conn, *args):
+        draws.append(dict(conn.execute("SELECT event_id, true_state FROM anchor").fetchall()))
+        return 0.5, 1, 0.5, 0.5
+
+    monkeypatch.setattr(e6_anchoring, "_run_em_and_score", record)
+    seed = config.pop("seed", 1)
+    e6_anchoring.run({"db_path": db_path, **config}, seed=seed, out_dir=str(tmp_path / "out"))
+    return draws
+
+
+def test_sweep_anchors_reuters_events_true_and_others_false(tmp_path, monkeypatch):
+    db_path = _anchor_db(tmp_path / "truth.db", range(1, 6), range(1, 11))
+    draws = _recorded_anchors(monkeypatch, db_path, tmp_path, budgets=[0, 10])
+    assert draws == [{}, {e: int(e <= 5) for e in range(1, 11)}]
+
+
+def test_sweep_samples_only_the_best_corroborated_events(tmp_path, monkeypatch):
+    """Budget k draws from the 3k events with the most outlets (here events 1 to 6)."""
+    db_path = _anchor_db(tmp_path / "pool.db", range(1, 7), range(1, 41))
+    draws = _recorded_anchors(monkeypatch, db_path, tmp_path, budgets=[2], n_seeds=20)
+    assert {len(d) for d in draws} == {2}
+    assert set().union(*draws) <= set(range(1, 7))
+
+
+def test_sweep_anchor_draws_follow_the_seed(tmp_path, monkeypatch):
+    db_path = _anchor_db(tmp_path / "seed.db", range(1, 41), range(1, 41))
+    runs = [
+        _recorded_anchors(monkeypatch, db_path, tmp_path, budgets=[10], n_seeds=2, seed=seed)
+        for seed in (1, 1, 2)
+    ]
+    assert runs[0] == runs[1]
+    assert runs[0] != runs[2]
+    assert runs[0][0] != runs[0][1]
