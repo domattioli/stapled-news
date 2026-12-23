@@ -144,3 +144,48 @@ def test_event_with_thousands_of_claims_is_decided_by_the_evidence():
     conn, _, event_id = _database([*events, big])
     _, p1, _ = _run(conn, restarts=1)
     assert p1[event_id[len(events)]] > 0.99
+
+
+def test_restarts_explore_different_starting_points():
+    """
+    On corpus 17 the majority-vote start stops in a local optimum. More restarts must
+    find a better one, and must never return a worse one.
+    """
+    gains = []
+    for seed in range(20):
+        lls = []
+        for restarts in (1, 5):
+            conn, _, _ = _database(_planted_events(seed)[0])
+            lls.append(_run(conn, restarts=restarts)[0]["ll"])
+            conn.close()
+        gains.append(lls[1] - lls[0])
+    assert min(gains) >= 0, gains
+    assert gains[17] > 0.5, gains
+
+
+def test_restarts_are_reproducible():
+    results = []
+    for _ in range(2):
+        conn, _, _ = _database(_planted_events(17)[0])
+        results.append(_run(conn, restarts=5))
+        conn.close()
+    assert results[0] == results[1]
+
+
+def test_order_of_outlets_and_events_does_not_matter():
+    events, _, _, _ = _planted_events(4, certainty=(0.5, 1.0))
+    rng = np.random.default_rng(0)
+    results = []
+    for order, names in (
+        (list(range(len(events))), list(range(8))),
+        (rng.permutation(len(events)).tolist(), rng.permutation(8).tolist()),
+    ):
+        conn, outlet_id, event_id = _database(events, order=order, names=names)
+        run, p1, outlets = _run(conn, restarts=1)
+        results.append(
+            [run["ll"]]
+            + [p1[event_id[e]] for e in range(len(events))]
+            + [value for j in range(8) for value in outlets[outlet_id[j]]]
+        )
+        conn.close()
+    assert results[0] == pytest.approx(results[1], abs=1e-9)

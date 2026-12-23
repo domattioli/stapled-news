@@ -55,7 +55,7 @@ def run_em(
             outlets,
             outlet_idx,
             config,
-            seed=42 + restart_idx,
+            rng=np.random.default_rng(42 + restart_idx) if restart_idx else None,
         )
         if run and run["log_likelihood"] > best_ll:
             best_ll = run["log_likelihood"]
@@ -131,10 +131,12 @@ def _run_em_single(
     outlets: list,
     outlet_idx: dict,
     config: RunConfig,
-    seed: int,
+    rng: np.random.Generator | None = None,
 ) -> dict:
-    """Run EM from one restart. Returns {status, iterations, log_likelihood, params, posteriors}."""
-    rng = np.random.default_rng(seed)
+    """
+    Run EM from one starting point: agreement with the majority vote, or random when rng is given.
+    Returns {status, iterations, log_likelihood, params, posteriors}.
+    """
     n_outlets = len(outlets)
     event_ids = list(claims_by_event)
     n_events = len(event_ids)
@@ -148,24 +150,21 @@ def _run_em_single(
     event_of, outlet_of, obs = np.array([c[:3] for c in claims], dtype=int).T
     cert = np.array([c[3] for c in claims], dtype=float)
 
-    # Majority vote per event (a tie counts as state 0)
-    majority = (
-        np.bincount(event_of, weights=obs, minlength=n_events)
-        > np.bincount(event_of, minlength=n_events) / 2
-    ).astype(int)
-
-    # Initialize sens/spec per outlet from agreement with the majority vote; clip to
-    # avoid extremes (but allow good outlets to be good)
-    agreement = np.bincount(outlet_of, weights=obs == majority[event_of]) / np.bincount(outlet_of)
-    sens = np.clip(agreement, 0.2, 0.95)
-    spec = sens.copy()
-
-    # For restart 0, initialize with majority vote; for others, random perturbation
-    if seed == 42:
-        p_s1 = majority.astype(float)
+    # The first E-step reads only sens, spec and pi, so these are the starting point
+    if rng is None:
+        # Agreement with the majority vote per event (a tie counts as state 0); clip to
+        # avoid extremes (but allow good outlets to be good)
+        majority = (
+            np.bincount(event_of, weights=obs, minlength=n_events)
+            > np.bincount(event_of, minlength=n_events) / 2
+        ).astype(int)
+        agreement = np.bincount(outlet_of, weights=obs == majority[event_of]) / np.bincount(outlet_of)
+        sens = np.clip(agreement, 0.2, 0.95)
+        spec = sens.copy()
     else:
-        p_s1 = rng.uniform(0.3, 0.7, n_events)
-    p_s0 = 1 - p_s1
+        # Better than chance, so that all restarts give the two states the same meaning
+        sens = rng.uniform(0.5, 0.95, n_outlets)
+        spec = rng.uniform(0.5, 0.95, n_outlets)
 
     pi = 0.5  # prior on state=1
 
