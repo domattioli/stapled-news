@@ -3,6 +3,10 @@
 import hashlib
 import importlib
 import json
+import shutil
+import sqlite3
+from contextlib import closing
+from pathlib import Path
 
 import pytest
 
@@ -227,6 +231,53 @@ def test_experiments_read_commits_that_are_still_in_the_wal(tmp_path, monkeypatc
         experiment.run({"db_path": db_path}, seed=1, out_dir=str(tmp_path / "out"))
     writer.close()
     assert seen.value.args == (50,)
+
+
+def _database_with_commits_in_the_wal(path):
+    writer = connect(str(path))
+    writer.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    writer.executemany("INSERT INTO outlet (name, is_synthetic) VALUES (?, 0)", [(f"o{i}",) for i in range(50)])
+    writer.commit()
+    return writer
+
+
+def _count_outlets(path):
+    with closing(sqlite3.connect(path)) as conn:
+        return conn.execute("SELECT COUNT(*) FROM outlet").fetchone()[0]
+
+
+def test_copy_db_survives_a_checkpoint_while_it_copies(tmp_path, monkeypatch):
+    """A file-by-file copy reads the old main file, then a log that the checkpoint has emptied."""
+    writer = _database_with_commits_in_the_wal(tmp_path / "live.db")
+    copy_file = shutil.copy
+
+    def copy_then_checkpoint(src, dst):
+        copy_file(src, dst)
+        writer.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+
+    monkeypatch.setattr(shutil, "copy", copy_then_checkpoint)
+    runner.copy_db(str(tmp_path / "live.db"), str(tmp_path / "copy.db"))
+    writer.close()
+    assert _count_outlets(tmp_path / "copy.db") == 50
+
+
+def test_copy_db_does_not_change_its_input(tmp_path):
+    """The log of a writer that was killed is read, but not folded into the input file."""
+    writer = _database_with_commits_in_the_wal(tmp_path / "live.db")
+    killed = tmp_path / "killed #1.db"
+    for suffix in ("", "-wal"):
+        shutil.copy(tmp_path / f"live.db{suffix}", f"{killed}{suffix}")
+    writer.close()
+    before = [Path(f"{killed}{suffix}").read_bytes() for suffix in ("", "-wal")]
+    runner.copy_db(str(killed), str(tmp_path / "copy.db"))
+    assert _count_outlets(tmp_path / "copy.db") == 50
+    assert [Path(f"{killed}{suffix}").read_bytes() for suffix in ("", "-wal")] == before
+
+
+def test_copy_db_reports_a_missing_input(tmp_path):
+    with pytest.raises(FileNotFoundError):
+        runner.copy_db(str(tmp_path / "missing.db"), str(tmp_path / "copy.db"))
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_provenance_describes_the_state_before_the_run(tmp_path, monkeypatch):

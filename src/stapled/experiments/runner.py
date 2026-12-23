@@ -2,21 +2,27 @@
 
 import hashlib
 import json
-import shutil
+import sqlite3
 import subprocess
+from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
 
 
 def copy_db(src: str, dst: str) -> None:
-    """Copy a SQLite file together with its write-ahead log.
+    """Copy a SQLite database as a reader sees it at one moment.
 
-    Commits that are not checkpointed yet exist only in "<src>-wal". Copying the main
-    file alone drops them without an error.
+    Commits that are not checkpointed yet exist only in "<src>-wal". Copying files loses
+    them, or mixes two states when a checkpoint runs between the copies. The source is
+    opened read-only, because closing a writable connection checkpoints and so changes
+    the input file.
     """
-    shutil.copy(src, dst)
-    if Path(f"{src}-wal").exists():
-        shutil.copy(f"{src}-wal", f"{dst}-wal")
+    source_path = Path(src).resolve(strict=True)  # FileNotFoundError instead of a new, empty database
+    with (
+        closing(sqlite3.connect(f"{source_path.as_uri()}?mode=ro", uri=True)) as source,
+        closing(sqlite3.connect(dst)) as target,
+    ):
+        source.backup(target)
 
 
 def run_experiment(
