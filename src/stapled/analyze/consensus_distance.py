@@ -841,16 +841,19 @@ def consensus_lean_axis(conn, min_outlets: int = 5, seed: int = 42, n_boot: int 
         leans = [PANEL_LEAN.get(o) for o in outlet_names]
         if leans.count("left") < 1 or leans.count("right") < 1:
             continue
-        # Same vectors and same votes as compute_distances, so C below is the
-        # consensus the rest of the analysis measures distance from. The camp
-        # centroids use the votes too: wire copy carried by many outlets of one
-        # camp is one vote for that camp's wording, not many.
+        # Same vectors and same weights as compute_distances, so C below is the
+        # consensus the rest of the analysis measures distance from.
         _, vecs = build_event_vectors(titles)
-        votes = syndication_votes(titles)
-        Lmask = np.array([le == "left" for le in leans])
-        Rmask = np.array([le == "right" for le in leans])
-        L = _unit(vecs.T.dot(votes * Lmask))
-        R = _unit(vecs.T.dot(votes * Rmask))
+
+        # Wire copy carried by many outlets of one camp is one vote for that
+        # camp's wording. Copies in other camps do not count: what the left runs
+        # must not change how the right words the story.
+        def _camp_centroid(camp, leans=leans, titles=titles, vecs=vecs):
+            rows = [i for i, le in enumerate(leans) if le == camp]
+            return _unit(vecs[rows].T.dot(syndication_votes([titles[i] for i in rows])))
+
+        L = _camp_centroid("left")
+        R = _camp_centroid("right")
         C = _unit(vecs.T.dot(consensus_weights(outlet_names, titles)))
         axis = R - L
         sep = float(np.linalg.norm(axis))
@@ -861,8 +864,8 @@ def consensus_lean_axis(conn, min_outlets: int = 5, seed: int = 42, n_boot: int 
             "event_id": eid,
             "position": round(t, 4),
             "separation": round(sep, 4),
-            "n_left": int(Lmask.sum()),
-            "n_right": int(Rmask.sum()),
+            "n_left": leans.count("left"),
+            "n_right": leans.count("right"),
             # consensus headline = full-centroid nearest member
             "consensus_headline": titles[int(np.argmax(vecs.dot(C)))],
         })

@@ -811,6 +811,23 @@ def test_lean_axis_scores_the_same_consensus_as_the_distances(tmp_path):
     conn.close()
 
 
+def test_camp_wording_does_not_depend_on_what_other_camps_run(tmp_path):
+    """Two right-rated outlets, two headlines: each is half of the right camp's
+    wording, also when one of them is a wire headline that four left outlets ran."""
+    conn = connect(str(tmp_path / "camps.db"))
+    wire = "Zoning board weighs downtown parking rules tonight"
+    _add_story(conn, 1, [(o, wire) for o in ("nytimes.com", "cnn.com", "npr.org", "vox.com")]
+               + [("foxnews.com", wire), ("breitbart.com", RIGHT_WORDS)])
+
+    axis = consensus_lean_axis(conn, min_outlets=1, n_boot=10)["per_event"][0]
+
+    _, vectors = build_event_vectors([wire] * 5 + [RIGHT_WORDS])
+    left, right_own = vectors[0].toarray().ravel(), vectors[5].toarray().ravel()
+    right = (left + right_own) / np.linalg.norm(left + right_own)
+    assert axis["separation"] == pytest.approx(np.linalg.norm(right - left), abs=1e-4)
+    conn.close()
+
+
 def test_lean_axis_orientation_and_mirror(tmp_path):
     """0 is the left camp's wording and 1 the right camp's: with a center outlet
     copying the left wording the consensus sits left of 0.5, and swapping which
