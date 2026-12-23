@@ -200,9 +200,8 @@ def _compute_metrics(dedup_on_results, dedup_off_results, n_events_used=0):
         mean_rel = np.mean([r["reliability"] for r in dedup_on_results])
         metrics["mean_reliability_dedup_on"] = float(mean_rel)
 
-        # Inversion flag: majority capture (synthetic > real)
-        inversion_flag = float(mean_rel) < 0.5
-        metrics["inversion_flag"] = bool(inversion_flag)
+        # Inversion flag: majority capture (synthetic outlets score above the real one)
+        metrics["inversion_flag"] = bool(auc_dedup_on < 0.5)
 
         # Event count
         metrics["n_events_used"] = n_events_used
