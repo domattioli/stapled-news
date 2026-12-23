@@ -153,3 +153,13 @@ def test_train_stream_rejects_unknown_kind(db, stream):
     assert "--kind" in output["errors"][0]
     assert _run("train-stream", "--source", "s", "--kind", "true", "--db", db)[0] == 0
     assert connect(db).execute("SELECT COUNT(*) FROM article").fetchone()[0] == 1
+
+
+def test_train_stream_reports_rows_as_rows(db, stream):
+    stream([_row(1), _row(2)], [_row(3)])
+
+    _, output = _run("train-stream", "--source", "s", "--db", db)
+
+    assert output["data"]["total_rows"] == 3
+    assert output["data"]["batches_processed"] == 2
+    assert "source_bytes" not in output["data"]

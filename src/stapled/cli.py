@@ -910,7 +910,7 @@ def train_stream(
             )[:3]
 
         out.set_data(
-            source_bytes=total_rows,
+            total_rows=total_rows,
             batches_processed=batch_count,
             new_events=new_events_count,
             new_claims=new_claims_count,
