@@ -195,7 +195,7 @@ def load_us_headlines(
                 article_id = existing[0]
                 try:
                     conn.execute(
-                        "UPDATE fp_article_meta SET last_seen = ? WHERE url = ?",
+                        "UPDATE fp_article_meta SET last_seen = MAX(last_seen, ?) WHERE url = ?",
                         (published_at, url),
                     )
                 except sqlite3.Error:

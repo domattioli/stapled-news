@@ -202,3 +202,17 @@ def test_negation_does_not_depend_on_the_apostrophe(tmp_db, tmp_path):
         "Senator won the election",
     ])
     assert [r["action"] for r in rows] == ["not-occurred"] * 3 + ["occurred"]
+
+
+def test_older_snapshot_does_not_move_last_seen_back(tmp_db, tmp_path):
+    def load(seendate):
+        path = tmp_path / "one.csv"
+        path.write_text(
+            f"domain,title,url,seendate,source\na.com,Senate votes,http://a.com/1,{seendate},rss\n"
+        )
+        load_us_headlines(tmp_db, path=str(path), min_outlet_articles=1)
+        return tuple(tmp_db.execute("SELECT first_seen, last_seen FROM fp_article_meta").fetchone())
+
+    load("20260612T140000Z")
+    assert load("20260614T140000Z") == ("2026-06-12T14:00:00Z", "2026-06-14T14:00:00Z")
+    assert load("20260612T140000Z") == ("2026-06-12T14:00:00Z", "2026-06-14T14:00:00Z")
