@@ -1,0 +1,146 @@
+"""Properties of batch EM (run_em) on planted Dawid-Skene data."""
+
+import json
+
+import numpy as np
+import pytest
+
+from stapled.db import connect
+from stapled.infer.em import run_em
+from stapled.infer.model import RunConfig
+
+
+def _database(events, order=None, names=None):
+    """
+    Real-mode database (corpus_id NULL).
+
+    events: list of claim lists, each claim (outlet number, observation, certainty).
+    order: insertion order of the events. names: insertion order of the outlets.
+    Returns (conn, {outlet number: outlet id}, {event number: event id}).
+    """
+    conn = connect(":memory:")
+    numbers = sorted({claim[0] for claims in events for claim in claims})
+    outlet_id = {}
+    for number in names or numbers:
+        outlet_id[number] = conn.execute(
+            "INSERT INTO outlet (name) VALUES (?)", (f"outlet {number}",)
+        ).lastrowid
+    event_id = {}
+    for e in order or range(len(events)):
+        event_id[e] = conn.execute("INSERT INTO event (label) VALUES ('e')").lastrowid
+        for i, (number, obs, certainty) in enumerate(events[e]):
+            article_id = conn.execute(
+                "INSERT INTO article (outlet_id, url) VALUES (?, ?)",
+                (outlet_id[number], f"http://ex.com/{e}/{i}"),
+            ).lastrowid
+            conn.execute(
+                "INSERT INTO claim (article_id, event_id, action, certainty) VALUES (?, ?, ?, ?)",
+                (article_id, event_id[e], "occurred" if obs else "not-occurred", certainty),
+            )
+    conn.commit()
+    return conn, outlet_id, event_id
+
+
+def _planted_events(seed, n_outlets=8, n_events=40, low=0.55, high=0.95, certainty=None):
+    """Returns (events, true states, sens, spec)."""
+    rng = np.random.default_rng(seed)
+    sens, spec = rng.uniform(low, high, n_outlets), rng.uniform(low, high, n_outlets)
+    events, states = [], []
+    while len(events) < n_events:
+        state = int(rng.random() < 0.5)
+        claims = []
+        for j in range(n_outlets):
+            if rng.random() < 0.7:
+                obs = int(rng.random() < (sens[j] if state else 1 - spec[j]))
+                claims.append((j, obs, 1.0 if certainty is None else float(rng.uniform(*certainty))))
+        if len(claims) >= 2:
+            events.append(claims)
+            states.append(state)
+    return events, np.array(states), sens, spec
+
+
+def _run(conn, **config):
+    """Run real-mode EM; returns (inference_run row as dict, {event id: P(state=1)}, {outlet id: (rel, bias)})."""
+    run_id = run_em(conn, None, RunConfig(**config), is_real=True)
+    status, iterations, ll, config_json = conn.execute(
+        "SELECT status, iterations, log_likelihood, config_json FROM inference_run WHERE id = ?",
+        (run_id,),
+    ).fetchone()
+    p1 = {
+        event: confidence if state == 1 else 1 - confidence
+        for event, state, confidence in conn.execute(
+            "SELECT event_id, inferred_state, confidence FROM run_event_result WHERE run_id = ?",
+            (run_id,),
+        )
+    }
+    outlets = {
+        outlet: (reliability, bias)
+        for outlet, reliability, bias in conn.execute(
+            "SELECT outlet_id, est_reliability, est_bias FROM run_outlet_result WHERE run_id = ?",
+            (run_id,),
+        )
+    }
+    run = {"status": status, "iterations": iterations, "ll": ll, "trace": json.loads(config_json)["ll_trace"]}
+    return run, p1, outlets
+
+
+def test_log_likelihood_never_decreases():
+    """With certainty 1 the updates are exact EM, so every step must gain likelihood."""
+    for seed in range(20):
+        conn, _, _ = _database(_planted_events(seed)[0])
+        run, _, _ = _run(conn, restarts=1)
+        assert np.diff(run["trace"]).min() > -1e-9, seed
+        conn.close()
+
+
+def test_reported_log_likelihood_is_that_of_the_claims():
+    """Recompute sum over events of log(sum over states) from the stored estimates."""
+    events, _, _, _ = _planted_events(3, certainty=(0.5, 1.0))
+    conn, outlet_id, _ = _database(events)
+    run, p1, outlets = _run(conn, restarts=1, tol=1e-12, max_iter=2000)
+    pi = np.mean(list(p1.values()))
+    expected = 0.0
+    for claims in events:
+        total = 0.0
+        for state, prior in ((0, 1 - pi), (1, pi)):
+            p = prior
+            for number, obs, certainty in claims:
+                reliability, bias = outlets[outlet_id[number]]
+                accuracy = reliability + bias / 2 if state else reliability - bias / 2
+                correct = certainty * accuracy + (1 - certainty) * 0.5
+                p *= correct if obs == state else 1 - correct
+            total += p
+        expected += np.log(total)
+    assert run["ll"] == pytest.approx(expected, abs=1e-6)
+
+
+def test_settled_runs_are_reported_as_converged():
+    """No planted corpus needs more than the default 200 iterations."""
+    statuses = []
+    for seed in range(25):
+        conn, _, _ = _database(_planted_events(seed)[0])
+        statuses.append(_run(conn, restarts=1)[0]["status"])
+        conn.close()
+    assert statuses == ["converged"] * 25
+
+
+def test_low_certainty_runs_converge():
+    """
+    The certainty-weighted M-step is not the exact maximizer when certainty < 1, so
+    the likelihood can reach its limit from above. That is convergence too.
+    """
+    statuses = []
+    for seed in range(25):
+        conn, _, _ = _database(_planted_events(seed, certainty=(0.05, 1.0))[0])
+        statuses.append(_run(conn, restarts=1, max_iter=1000)[0]["status"])
+        conn.close()
+    assert statuses == ["converged"] * 25
+
+
+def test_event_with_thousands_of_claims_is_decided_by_the_evidence():
+    """1100 reports against 900 denials; the plain product underflows for both states."""
+    events, _, _, _ = _planted_events(1, n_outlets=10, low=0.85, high=0.95)
+    big = [(j, 1, 1.0) for j in range(10)] * 110 + [(j, 0, 1.0) for j in range(10)] * 90
+    conn, _, event_id = _database([*events, big])
+    _, p1, _ = _run(conn, restarts=1)
+    assert p1[event_id[len(events)]] > 0.99

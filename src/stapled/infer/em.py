@@ -136,46 +136,36 @@ def _run_em_single(
     """Run EM from one restart. Returns {status, iterations, log_likelihood, params, posteriors}."""
     rng = np.random.default_rng(seed)
     n_outlets = len(outlets)
+    event_ids = list(claims_by_event)
+    n_events = len(event_ids)
 
-    # Initialize sensitivity/specificity per outlet using majority-vote agreement per outlet
-    sens = np.zeros(n_outlets)
-    spec = np.zeros(n_outlets)
+    # One entry per claim: event position, outlet position, observation, certainty
+    claims = [
+        (e_idx, outlet_idx[claim["outlet_id"]], claim["observation"], claim["certainty"])
+        for e_idx, event_id in enumerate(event_ids)
+        for claim in claims_by_event[event_id]
+    ]
+    event_of, outlet_of, obs = np.array([c[:3] for c in claims], dtype=int).T
+    cert = np.array([c[3] for c in claims], dtype=float)
 
-    for o_idx, outlet_id in enumerate(outlets):
-        agreement_count = 0
-        total_count = 0
-        for event_id, claims_list in claims_by_event.items():
-            # Get majority vote
-            obs_sum = sum(c["observation"] for c in claims_list)
-            majority = 1 if obs_sum > len(claims_list) / 2 else 0
+    # Majority vote per event (a tie counts as state 0)
+    majority = (
+        np.bincount(event_of, weights=obs, minlength=n_events)
+        > np.bincount(event_of, minlength=n_events) / 2
+    ).astype(int)
 
-            # Check this outlet's agreement with majority
-            for claim in claims_list:
-                if claim["outlet_id"] == outlet_id:
-                    if claim["observation"] == majority:
-                        agreement_count += 1
-                    total_count += 1
-
-        agreement = agreement_count / total_count if total_count > 0 else 0.5
-        # Initialize sens/spec from agreement; clip to avoid extremes (but allow good outlets to be good)
-        agreement = np.clip(agreement, 0.2, 0.95)
-        sens[o_idx] = agreement
-        spec[o_idx] = agreement
+    # Initialize sens/spec per outlet from agreement with the majority vote; clip to
+    # avoid extremes (but allow good outlets to be good)
+    agreement = np.bincount(outlet_of, weights=obs == majority[event_of]) / np.bincount(outlet_of)
+    sens = np.clip(agreement, 0.2, 0.95)
+    spec = sens.copy()
 
     # For restart 0, initialize with majority vote; for others, random perturbation
     if seed == 42:
-        # Majority vote initialization
-        posteriors = {}
-        for event_id, claims_list in claims_by_event.items():
-            obs_sum = sum(c["observation"] for c in claims_list)
-            majority = 1 if obs_sum > len(claims_list) / 2 else 0
-            posteriors[event_id] = np.array([1 - majority, majority])  # [P(s=0), P(s=1)]
+        p_s1 = majority.astype(float)
     else:
-        # Random initialization
-        posteriors = {}
-        for event_id in claims_by_event:
-            p1 = rng.uniform(0.3, 0.7)
-            posteriors[event_id] = np.array([1 - p1, p1])
+        p_s1 = rng.uniform(0.3, 0.7, n_events)
+    p_s0 = 1 - p_s1
 
     pi = 0.5  # prior on state=1
 
@@ -184,116 +174,41 @@ def _run_em_single(
     converged = False
 
     for iteration in range(config.max_iter):
-        # E-step: compute posterior P(state|observations)
-        for event_id, claims_list in claims_by_event.items():
-            # Likelihood per state
-            ll_s0 = (1 - pi) * np.prod(
-                [
-                    _likelihood_obs(
-                        claim["observation"],
-                        0,
-                        sens[outlet_idx[claim["outlet_id"]]],
-                        spec[outlet_idx[claim["outlet_id"]]],
-                        claim["certainty"],
-                    )
-                    for claim in claims_list
-                ]
-            )
-            ll_s1 = pi * np.prod(
-                [
-                    _likelihood_obs(
-                        claim["observation"],
-                        1,
-                        sens[outlet_idx[claim["outlet_id"]]],
-                        spec[outlet_idx[claim["outlet_id"]]],
-                        claim["certainty"],
-                    )
-                    for claim in claims_list
-                ]
-            )
+        # E-step: posterior P(state|observations), in log space because the product
+        # over a few hundred claims underflows
+        log_s0 = np.log(1 - pi) + np.bincount(
+            event_of, weights=np.log(_likelihood_obs(obs, 0, sens[outlet_of], spec[outlet_of], cert))
+        )
+        log_s1 = np.log(pi) + np.bincount(
+            event_of, weights=np.log(_likelihood_obs(obs, 1, sens[outlet_of], spec[outlet_of], cert))
+        )
+        log_evidence = np.logaddexp(log_s0, log_s1)
+        p_s0 = np.exp(log_s0 - log_evidence)
+        p_s1 = np.exp(log_s1 - log_evidence)
 
-            # Normalize
-            total = ll_s0 + ll_s1
-            if total > 0:
-                posteriors[event_id] = np.array([ll_s0 / total, ll_s1 / total])
-            else:
-                posteriors[event_id] = np.array([0.5, 0.5])
+        # M-step: update sensitivity/specificity per outlet, weighted by posterior and certainty
+        w_s1 = p_s1[event_of] * cert
+        w_s0 = p_s0[event_of] * cert
+        sens = _weighted_rate(outlet_of, w_s1, obs == 1, n_outlets)
+        spec = _weighted_rate(outlet_of, w_s0, obs == 0, n_outlets)
 
-        # M-step: update sensitivity/specificity per outlet
-        for o_idx, outlet_id in enumerate(outlets):
-            numerator_sens = 0
-            denominator_sens = 0
-            numerator_spec = 0
-            denominator_spec = 0
+        # Update prior; an exact 0 or 1 would rule a state out for good
+        pi = np.clip(p_s1.mean(), 1e-9, 1 - 1e-9)
 
-            for event_id, claims_list in claims_by_event.items():
-                p_s1 = posteriors[event_id][1]
-                p_s0 = posteriors[event_id][0]
-
-                for claim in claims_list:
-                    if claim["outlet_id"] != outlet_id:
-                        continue
-
-                    obs = claim["observation"]
-                    cert = claim["certainty"]
-
-                    # Weighted by posterior and certainty
-                    if obs == 1:
-                        numerator_sens += p_s1 * cert
-                        denominator_sens += p_s1 * cert
-                    else:
-                        denominator_sens += p_s1 * cert
-
-                    if obs == 0:
-                        numerator_spec += p_s0 * cert
-                        denominator_spec += p_s0 * cert
-                    else:
-                        denominator_spec += p_s0 * cert
-
-            sens[o_idx] = (
-                numerator_sens / denominator_sens
-                if denominator_sens > 0
-                else 0.5
-            )
-            spec[o_idx] = (
-                numerator_spec / denominator_spec
-                if denominator_spec > 0
-                else 0.5
-            )
-            sens[o_idx] = np.clip(sens[o_idx], 0.01, 0.99)
-            spec[o_idx] = np.clip(spec[o_idx], 0.01, 0.99)
-
-        # Update prior
-        pi = np.mean([posteriors[e][1] for e in claims_by_event])
-
-        # Compute log-likelihood
-        current_ll = 0
-        for event_id, claims_list in claims_by_event.items():
-            p_s0 = posteriors[event_id][0]
-            p_s1 = posteriors[event_id][1]
-
-            for claim in claims_list:
-                obs = claim["observation"]
-                o_idx = outlet_idx[claim["outlet_id"]]
-                cert = claim["certainty"]
-
-                ll_s0 = _likelihood_obs(obs, 0, sens[o_idx], spec[o_idx], cert)
-                ll_s1 = _likelihood_obs(obs, 1, sens[o_idx], spec[o_idx], cert)
-
-                current_ll += np.log(p_s0 * ll_s0 + p_s1 * ll_s1 + 1e-10)
-
+        # Log-likelihood of the claims with the latent states summed out
+        current_ll = float(log_evidence.sum())
         log_likelihoods.append(current_ll)
 
-        # Check convergence (skip check for first 5 iterations to allow EM to stabilize)
-        if iteration >= 5:
-            delta_ll = current_ll - previous_ll
-
-            if 0 <= delta_ll < config.tol:
-                # Converged
-                converged = True
-                break
+        # Check convergence (skip check for first 5 iterations to allow EM to stabilize).
+        # The certainty-weighted M-step is not the exact maximizer when certainty < 1, so
+        # the likelihood can also approach its limit from above.
+        if iteration >= 5 and abs(current_ll - previous_ll) < config.tol:
+            converged = True
+            break
 
         previous_ll = current_ll
+
+    posteriors = dict(zip(event_ids, np.column_stack([p_s0, p_s1])))
 
     # Check for degeneracy: concentration of reliability mass
     reliabilities = (sens + spec) / 2
@@ -327,18 +242,27 @@ def _run_em_single(
     }
 
 
-def _likelihood_obs(obs: int, true_state: int, sens: float, spec: float, cert: float) -> float:
-    """Compute P(obs | true_state) weighted by certainty."""
-    if true_state == 1:
-        p_correct = sens
-    else:
-        p_correct = spec
+def _likelihood_obs(
+    obs: np.ndarray, true_state: int, sens: np.ndarray, spec: np.ndarray, cert: np.ndarray
+) -> np.ndarray:
+    """Compute P(obs | true_state) weighted by certainty, one entry per claim."""
+    p_correct = sens if true_state == 1 else spec
 
     # Certainty as temperature
     p_correct = p_correct * cert + (1 - cert) * 0.5
-    # Clip to avoid underflow in likelihood products
+    # Clip to avoid log(0)
     p_correct = np.clip(p_correct, 1e-9, 1 - 1e-9)
-    return p_correct if obs == true_state else 1 - p_correct
+    return np.where(obs == true_state, p_correct, 1 - p_correct)
+
+
+def _weighted_rate(
+    outlet_of: np.ndarray, weights: np.ndarray, hit: np.ndarray, n_outlets: int
+) -> np.ndarray:
+    """Per outlet: weight of the claims that hit / weight of all its claims, clipped; 0.5 if none."""
+    total = np.bincount(outlet_of, weights=weights, minlength=n_outlets)
+    hits = np.bincount(outlet_of, weights=weights * hit, minlength=n_outlets)
+    rate = np.divide(hits, total, out=np.full(n_outlets, 0.5), where=total > 0)
+    return np.clip(rate, 0.01, 0.99)
 
 
 def _persist_run(
