@@ -1,5 +1,6 @@
 """Framing metadata extraction: hedging, certainty, valence, attribution."""
 
+import json
 import re
 import sqlite3
 
@@ -64,16 +65,29 @@ def update_framing_for_article(
     return {"claims_updated": count}
 
 
-def update_all_framing(conn: sqlite3.Connection) -> dict[str, int]:
-    """Update framing for all claims without checking article."""
+def update_all_framing(
+    conn: sqlite3.Connection, article_ids: list[int] | None = None
+) -> dict[str, int]:
+    """
+    Frame real-corpus claims that have no framing yet, optionally only those of
+    article_ids. Synthetic claims are skipped: their certainty and valence are seeded.
+
+    Unframed means as inserted: loaders leave attribution NULL, claim extraction
+    writes hedging 'none' with certainty 0.5. Framing never produces either, since
+    it always sets attribution and gives unhedged claims certainty 1.0.
+    """
+    in_batch = "" if article_ids is None else "AND a.id IN (SELECT value FROM json_each(?))"
     cursor = conn.execute(
-        """
+        f"""
         SELECT DISTINCT a.id, a.body
         FROM article a
         JOIN claim c ON a.id = c.article_id
-        WHERE c.hedging = 'none' OR c.certainty = 0.5
+        WHERE a.corpus_id IS NULL
+        AND (c.attribution IS NULL OR (c.hedging = 'none' AND c.certainty = 0.5))
+        {in_batch}
         ORDER BY a.id
-    """
+    """,
+        () if article_ids is None else (json.dumps(article_ids),),
     )
 
     total = {"claims_updated": 0}

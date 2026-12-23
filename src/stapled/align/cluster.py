@@ -1,5 +1,6 @@
 """Event alignment via TF-IDF + agglomerative clustering."""
 
+import re
 import sqlite3
 from collections import defaultdict
 
@@ -16,21 +17,31 @@ ALIAS_MAP = {
     "gop": "republican party",
     "potus": "president",
     "u.s.": "united states",
-    "us": "united states",
     "hhs": "health and human services",
     "dhs": "homeland security",
     "fbi": "federal bureau of investigation",
 }
 
+# Match whole words only: a plain substring replace turns "house" into
+# "hounited statese". Lookarounds instead of \b because "u.s." ends in a
+# non-word character. "US" is matched before lowercasing, so the pronoun "us"
+# is not read as the country.
+_US_PATTERN = re.compile(r"(?<!\w)US(?!\w)")
+_ALIAS_PATTERNS = [
+    (re.compile(r"(?<!\w)" + re.escape(alias) + r"(?!\w)"), canonical)
+    for alias, canonical in ALIAS_MAP.items()
+]
+
 
 def align(
     conn: sqlite3.Connection,
     min_outlets: int = 1,
-    max_claims: int = 50000,
+    max_claims: int | None = None,
     similarity_threshold: float = 0.55,
 ) -> dict[str, int]:
     """
     Cluster unaligned real claims into events via TF-IDF + agglomerative clustering.
+    max_claims limits the run to the oldest unaligned claims; None takes them all.
     Returns {events_created, claims_aligned, claims_unaligned}.
     """
     # Load unaligned real claims
@@ -41,9 +52,10 @@ def align(
         JOIN article a ON c.article_id = a.id
         WHERE c.event_id IS NULL
         AND a.corpus_id IS NULL
+        ORDER BY c.id
         LIMIT ?
         """,
-        (max_claims,),
+        (-1 if max_claims is None else max_claims,),  # SQLite: negative means no limit
     )
 
     claim_rows = cursor.fetchall()
@@ -157,11 +169,11 @@ def _normalize_claim_text(
 ) -> str:
     """Normalize claim text for vectorization: apply aliases."""
     parts = [actor or "", action or "", obj or "", title or ""]
-    text = " ".join(parts).lower()
+    text = _US_PATTERN.sub("united states", " ".join(parts)).lower()
 
     # Apply alias normalization
-    for alias, canonical in ALIAS_MAP.items():
-        text = text.replace(alias, canonical)
+    for pattern, canonical in _ALIAS_PATTERNS:
+        text = pattern.sub(canonical, text)
 
     return text
 

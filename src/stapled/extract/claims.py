@@ -1,5 +1,6 @@
 """Lightweight rule-based claim extraction (no spaCy)."""
 
+import json
 import re
 import sqlite3
 
@@ -91,17 +92,23 @@ def extract_claims_from_article(
 
 
 def extract_all_unextracted(
-    conn: sqlite3.Connection,
+    conn: sqlite3.Connection, article_ids: list[int] | None = None
 ) -> dict[str, int]:
-    """Extract claims from all articles without claims. Returns summary counts."""
+    """
+    Extract claims from articles without claims, optionally only from article_ids.
+    Returns summary counts.
+    """
+    in_batch = "" if article_ids is None else "AND a.id IN (SELECT value FROM json_each(?))"
     cursor = conn.execute(
-        """
+        f"""
         SELECT DISTINCT a.id, a.title, a.body
         FROM article a
         LEFT JOIN claim c ON a.id = c.article_id
         WHERE c.id IS NULL
+        {in_batch}
         ORDER BY a.id
-    """
+    """,
+        () if article_ids is None else (json.dumps(article_ids),),
     )
 
     rows = cursor.fetchall()

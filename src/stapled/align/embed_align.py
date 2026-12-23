@@ -49,8 +49,12 @@ def realign_all(
     max_block_size: int = 0,
 ) -> dict[str, int]:
     """
-    Realign all claims into events using combined TF-IDF (word + char n-grams)
-    + entity-based blocking + union-find clustering.
+    Realign all real-corpus claims into events using combined TF-IDF (word +
+    char n-grams) + entity-based blocking + union-find clustering.
+
+    Synthetic claims and events (corpus_id set) are left alone: their events
+    carry the seeded ground truth. Events a past inference run refers to are kept
+    without claims, so the run stays readable.
 
     Args:
         conn: SQLite connection
@@ -62,14 +66,30 @@ def realign_all(
 
     Returns:
         Dict with keys: claims_total, clusters_multi, events_created, claims_in_multi, multi_outlet_events
+
+    Raises:
+        ValueError: if an anchor or a UCI story points at a real-corpus event.
+            Both identify an event by id, so rebuilding events would detach them.
     """
 
-    # 1. Load ALL claims with article info
+    for table in ("anchor", "uci_story"):
+        n_refs = conn.execute(
+            f"SELECT COUNT(*) FROM {table} t JOIN event e ON e.id = t.event_id "
+            "WHERE e.corpus_id IS NULL"
+        ).fetchone()[0]
+        if n_refs:
+            raise ValueError(
+                f"Cannot realign: {n_refs} {table} row(s) point at events that "
+                "realigning would replace. Realign before adding them."
+            )
+
+    # 1. Load ALL real-corpus claims with article info
     cursor = conn.execute(
         """
         SELECT c.id, c.actor, c.action, c.object, a.title, a.outlet_id
         FROM claim c
         JOIN article a ON c.article_id = a.id
+        WHERE a.corpus_id IS NULL
         ORDER BY c.id
         """
     )
@@ -162,11 +182,11 @@ def realign_all(
         else set()
     )
 
-    # Second pass: index rare words for claims with no discriminative entity
-    # (none at all, or only oversized ones) so they still get blocking candidates.
-    for idx, entities in enumerate(claim_entities):
-        if any(e not in oversized_entities for e in entities):
-            continue
+    # Second pass: index rare words for ALL claims. Only claims without a
+    # discriminative entity look candidates up here, but they must be able to
+    # find claims that have one, or "senate passes budget" never meets
+    # "Senate passes budget".
+    for idx in range(len(claim_entities)):
         word_indices = word_matrix[idx].nonzero()[1]
         for word_idx in word_indices:
             if vocab_df[word_idx] <= rare_threshold:
@@ -271,53 +291,66 @@ def realign_all(
         root = uf.find(idx)
         clusters[root].append(idx)
 
-    # 8. Clear existing event assignments and orphan events/centroids
-    conn.execute("UPDATE claim SET event_id = NULL")
-    conn.execute("DELETE FROM event_centroid")
-    # Delete orphan events (events with no claims assigned after clearing all assignments)
-    conn.execute("DELETE FROM event WHERE id NOT IN (SELECT -1)")  # Will delete all after UPDATE claim SET event_id=NULL
-    conn.commit()
-
-    # 9. Create events from clusters
-    events_created = 0
-    claims_in_multi = 0
-    multi_outlet_clusters = 0
-
-    for cluster_members in clusters.values():
-        cluster_size = len(cluster_members)
-
-        # Determine event label: 3 most frequent non-stopword tokens in cluster
-        label = _get_cluster_label(claim_texts, cluster_members)
-
-        # Create event for cluster (both singletons and multi-claims)
-        cursor = conn.execute(
-            "INSERT INTO event (corpus_id, label, true_state) VALUES (NULL, ?, NULL)",
-            (label,),
+    # 8. Clear existing real-corpus assignments, then drop the real-corpus events
+    # nothing refers to any more. One transaction with step 9, so a failure leaves
+    # the previous alignment in place.
+    with conn:
+        conn.execute(
+            "UPDATE claim SET event_id = NULL "
+            "WHERE article_id IN (SELECT id FROM article WHERE corpus_id IS NULL)"
         )
-        event_id = cursor.lastrowid
+        conn.execute(
+            "DELETE FROM event_centroid "
+            "WHERE event_id IN (SELECT id FROM event WHERE corpus_id IS NULL)"
+        )
+        conn.execute(
+            """
+            DELETE FROM event
+            WHERE corpus_id IS NULL
+            AND id NOT IN (SELECT event_id FROM claim WHERE event_id IS NOT NULL)
+            AND id NOT IN (SELECT event_id FROM run_event_result)
+            """
+        )
 
-        # Assign all claims in cluster to this event
-        for member_idx in cluster_members:
-            claim_id = claim_ids[member_idx]
-            conn.execute(
-                "UPDATE claim SET event_id = ? WHERE id = ?",
-                (event_id, claim_id),
+        # 9. Create events from clusters
+        events_created = 0
+        claims_in_multi = 0
+        multi_outlet_clusters = 0
+
+        for cluster_members in clusters.values():
+            cluster_size = len(cluster_members)
+
+            # Determine event label: 3 most frequent non-stopword tokens in cluster
+            label = _get_cluster_label(claim_texts, cluster_members)
+
+            # Create event for cluster (both singletons and multi-claims)
+            cursor = conn.execute(
+                "INSERT INTO event (corpus_id, label, true_state) VALUES (NULL, ?, NULL)",
+                (label,),
             )
+            event_id = cursor.lastrowid
 
-        events_created += 1
+            # Assign all claims in cluster to this event
+            for member_idx in cluster_members:
+                claim_id = claim_ids[member_idx]
+                conn.execute(
+                    "UPDATE claim SET event_id = ? WHERE id = ?",
+                    (event_id, claim_id),
+                )
 
-        if cluster_size >= 2:
-            claims_in_multi += cluster_size
-            multi_outlet_clusters += 1
+            events_created += 1
 
-    conn.commit()
+            if cluster_size >= 2:
+                claims_in_multi += cluster_size
+                multi_outlet_clusters += 1
 
     # Count multi-outlet events (distinct outlets >= 2)
     cursor = conn.execute(
         """
         SELECT COUNT(DISTINCT e.id)
         FROM event e
-        WHERE (
+        WHERE e.corpus_id IS NULL
+        AND (
             SELECT COUNT(DISTINCT outlet_id)
             FROM claim c
             JOIN article a ON c.article_id = a.id

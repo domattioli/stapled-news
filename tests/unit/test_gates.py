@@ -229,3 +229,40 @@ def test_corroboration_label_dedup_clusters(tmp_path):
     # Should be uncorroborated because both articles in same dedup_cluster
     label = corroboration_label(conn, event_id)
     assert label == "uncorroborated"
+
+
+@pytest.mark.parametrize(
+    ("articles", "expected"),
+    [
+        # (outlet, dedup cluster) per article
+        ([], "uncorroborated"),
+        ([("A", None), ("A", None)], "uncorroborated"),
+        # One outlet stays one outlet, however its articles were clustered.
+        ([("A", 1), ("A", 2)], "uncorroborated"),
+        ([("A", 7), ("A", None)], "uncorroborated"),
+        # Wire copy is one account, however many outlets run it.
+        ([("A", 7), ("B", 7), ("C", 7)], "uncorroborated"),
+        # Cluster ids and outlet ids overlap: cluster 2 is not outlet 2 (B).
+        ([("A", 2), ("B", None)], "triangulated"),
+        ([("A", 7), ("B", 8)], "triangulated"),
+        ([("A", None), ("B", None)], "triangulated"),
+        # B carries the wire story, A adds its own article.
+        ([("A", 1), ("B", 1), ("A", None)], "triangulated"),
+    ],
+)
+def test_corroboration_needs_two_outlets_with_two_accounts(tmp_path, articles, expected):
+    conn = connect(str(tmp_path / "test.db"))
+    outlets = {
+        name: conn.execute("INSERT INTO outlet (name) VALUES (?)", (name,)).lastrowid
+        for name in ("A", "B", "C")
+    }
+    assert outlets["B"] == 2
+    event_id = conn.execute("INSERT INTO event (label) VALUES ('test')").lastrowid
+    for i, (outlet, cluster) in enumerate(articles):
+        article_id = conn.execute(
+            "INSERT INTO article (outlet_id, url, dedup_cluster_id) VALUES (?, ?, ?)",
+            (outlets[outlet], f"http://ex.com/{i}", cluster),
+        ).lastrowid
+        conn.execute("INSERT INTO claim (article_id, event_id) VALUES (?, ?)", (article_id, event_id))
+
+    assert corroboration_label(conn, event_id) == expected

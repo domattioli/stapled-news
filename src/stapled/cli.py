@@ -1,6 +1,7 @@
 """CLI interface for stapled-news."""
 
 import json
+import math
 import sqlite3
 import sys
 from dataclasses import asdict
@@ -55,6 +56,17 @@ atomic_app = typer.Typer(help="Deterministic atomic-consensus stages.")
 app.add_typer(atomic_app, name="atomic")
 
 
+def _finite(value):
+    """Replace NaN and infinity by None: they are not valid JSON."""
+    if isinstance(value, dict):
+        return {key: _finite(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_finite(item) for item in value]
+    if isinstance(value, float) and not math.isfinite(value):
+        return None
+    return value
+
+
 class CLIOutput:
     """Helper for JSON/human output."""
 
@@ -97,13 +109,28 @@ class CLIOutput:
                 "command": command,
                 "ok": exit_code == 0,
                 "exit_code": exit_code,
-                "data": self.data,
+                "data": _finite(self.data),
                 "errors": self.errors,
             }
             print(json.dumps(output))
         if exit_code != 0:
             for error in self.errors:
                 print(f"Error: {error}", file=sys.stderr)
+
+
+def _parse_json(text: str):
+    """Decode a JSON argument; malformed input is refused with exit code 2."""
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError as error:
+        print(f"refused: {error}", file=sys.stderr)
+        raise typer.Exit(code=2)
+
+
+def _parse_atoms(text: str) -> list[dict]:
+    """Decode atom JSON: the {"atoms": [...]} object printed by atomic extract, or the bare list."""
+    data = _parse_json(text)
+    return data["atoms"] if isinstance(data, dict) and "atoms" in data else data
 
 
 @atomic_app.command("extract")
@@ -131,8 +158,8 @@ def atomic_match_cmd(
 ):
     """Match only explicit event/aspect-scoped occurrences."""
     try:
-        print(matching_payload(json.loads(atoms_json), event_id, aspect))
-    except (ValueError, json.JSONDecodeError) as error:
+        print(matching_payload(_parse_atoms(atoms_json), event_id, aspect))
+    except ValueError as error:
         print(f"refused: {error}", file=sys.stderr)
         raise typer.Exit(code=2)
 
@@ -141,8 +168,8 @@ def atomic_match_cmd(
 def atomic_summarize_cmd(atoms_json: str = typer.Argument(..., help="Scoped atom JSON")):
     """Group scoped non-abstained occurrences into deterministic SCUs."""
     try:
-        print(summary_payload(json.loads(atoms_json)))
-    except (ValueError, json.JSONDecodeError) as error:
+        print(summary_payload(_parse_atoms(atoms_json)))
+    except ValueError as error:
         print(f"refused: {error}", file=sys.stderr)
         raise typer.Exit(code=2)
 
@@ -156,8 +183,8 @@ def atomic_profile_cmd(
 ):
     """Render an event-specific descriptive coverage profile, not a quality score."""
     try:
-        print(profile_payload(outlet, family, json.loads(observations_json), json.loads(classifications_json)))
-    except (ValueError, json.JSONDecodeError) as error:
+        print(profile_payload(outlet, family, _parse_json(observations_json), _parse_json(classifications_json)))
+    except ValueError as error:
         print(f"refused: {error}", file=sys.stderr)
         raise typer.Exit(code=2)
 
@@ -165,13 +192,13 @@ def atomic_profile_cmd(
 @atomic_app.command("evaluate")
 def atomic_evaluate_cmd(pilot: int = typer.Option(...), heldout: int = typer.Option(...), adjudicated: int = typer.Option(...), metrics_json: str = typer.Argument("{}")):
     """Report evaluation only; insufficient held-out adjudication stays inconclusive."""
-    print(evaluation_payload(pilot, heldout, adjudicated, json.loads(metrics_json)))
+    print(evaluation_payload(pilot, heldout, adjudicated, _parse_json(metrics_json)))
 
 
 @atomic_app.command("estimator")
 def atomic_estimator_cmd(primary_improvement: float = typer.Option(...), controls_json: str = typer.Argument("[]"), adjudicated: int = typer.Option(0)):
     """Gate experimental categorical output; no held-out evidence means withheld."""
-    print(estimator_status_payload(primary_improvement, json.loads(controls_json), adjudicated))
+    print(estimator_status_payload(primary_improvement, _parse_json(controls_json), adjudicated))
 
 
 @atomic_app.command("annotate")
@@ -242,7 +269,7 @@ def atomic_ingest_annotations_cmd(
 def atomic_reproduce_cmd(payload_json: str = typer.Argument(...)):
     """Return canonical semantic hash for a supplied frozen analysis payload."""
     from stapled.analyze.atomic_run import semantic_hash
-    print(json.dumps({"semantic_hash": semantic_hash(json.loads(payload_json))}, sort_keys=True))
+    print(json.dumps({"semantic_hash": semantic_hash(_parse_json(payload_json))}, sort_keys=True))
 
 
 def _handle_gate_error(err: GateError, out: CLIOutput, command: str) -> int:
@@ -261,7 +288,7 @@ def status(db: str = typer.Option("./stapled.db", help="Path to database")):
 
         # Corpus summary
         cursor = conn.execute(
-            "SELECT COUNT(*), SUM(CASE WHEN validation_status='PASSED' THEN 1 ELSE 0 END) "
+            "SELECT COUNT(*), COUNT(CASE WHEN validation_status='PASSED' THEN 1 END) "
             "FROM corpus"
         )
         total_corpora, passed_corpora = cursor.fetchone()
@@ -639,7 +666,7 @@ def infer(
     synthetic: bool = typer.Option(False, "--synthetic", help="Synthetic corpus mode"),
     real: bool = typer.Option(False, "--real", help="Real-data mode"),
     corpus: int | None = typer.Option(None, help="Corpus ID (synthetic mode)"),
-    event_ids: str | None = typer.Option(None, help="Event IDs (real mode)"),
+    event_ids: str | None = typer.Option(None, help="Not supported yet; refused if given"),
     db: str = typer.Option("./stapled.db", help="Path to database"),
     json_output: bool = typer.Option(False, "--json", help="JSON output"),
 ):
@@ -650,6 +677,8 @@ def infer(
             raise ValueError("Must specify --synthetic or --real")
         if synthetic and real:
             raise ValueError("Cannot specify both --synthetic and --real")
+        if event_ids is not None:
+            raise ValueError("--event-ids is not supported yet: inference always uses every event")
 
         conn = connect(db)
 
@@ -661,10 +690,7 @@ def infer(
             run_id = run_em(conn, corpus, config, is_real=False)
         else:
             # Real mode requires recovery gate
-            try:
-                assert_recovery_passed(conn)
-            except GateError as e:
-                _handle_gate_error(e, out, "infer --real")
+            assert_recovery_passed(conn)
             config = RunConfig()
             run_id = run_em(conn, None, config, is_real=True)
 
@@ -708,6 +734,8 @@ def score(
 
     except typer.Exit:
         raise
+    except GateError as e:
+        _handle_gate_error(e, out, "score")
     except Exception as e:  # noqa: BLE001 - CLI boundary: report any failure and exit non-zero
         out.add_error(str(e))
         out.output("score", exit_code=1)
@@ -759,6 +787,9 @@ def train_stream(
     """Train online EM on streaming remote CSV."""
     out = CLIOutput(json_mode=json_output)
     try:
+        if kind not in ("true", "fake"):
+            raise ValueError(f"--kind must be 'true' or 'fake', got '{kind}'")
+
         conn = connect(db)
 
         # Reset cursor if requested
@@ -811,18 +842,16 @@ def train_stream(
                     )
                     # Strip Reuters dateline from body
                     body_text = _strip_reuters_dateline(body_text)
-                elif kind == "fake":
+                else:
                     # Fake news: derive outlet name from subject
                     subject = row.get("subject", "news")
                     outlet_name = _normalize_subject(subject)
                     outlet_id = _get_or_create_outlet(
                         conn, outlet_name, feed_url=None, is_synthetic=0
                     )
-                else:
-                    continue
 
-                # For ISOT, use title as URL if no explicit URL
-                url = row.get("url", f"http://example.com/{outlet_id}/{title[:50].replace(' ', '_')}")
+                # For ISOT, use the whole title as URL if no explicit URL
+                url = row.get("url") or f"http://example.com/{outlet_id}/{title.replace(' ', '_')}"
 
                 # Check if article already exists
                 try:
@@ -852,16 +881,14 @@ def train_stream(
 
             # Dedup and extract
             dedup_new_articles(conn, article_ids)
-            extract_all_unextracted(conn)
-            update_all_framing(conn)
+            extract_all_unextracted(conn, article_ids)
+            update_all_framing(conn, article_ids)
 
-            # Get newly created claim IDs
-            new_claim_ids = []
+            # Get newly created claim IDs. One JSON parameter instead of one per
+            # article: SQLite allows 32,766 bound parameters.
             cursor = conn.execute(
-                "SELECT id FROM claim WHERE article_id IN ({})".format(
-                    ",".join("?" * len(article_ids))
-                ),
-                article_ids,
+                "SELECT id FROM claim WHERE article_id IN (SELECT value FROM json_each(?))",
+                (json.dumps(article_ids),),
             )
             new_claim_ids = [row[0] for row in cursor.fetchall()]
 
@@ -910,7 +937,7 @@ def train_stream(
             )[:3]
 
         out.set_data(
-            source_bytes=total_rows,
+            total_rows=total_rows,
             batches_processed=batch_count,
             new_events=new_events_count,
             new_claims=new_claims_count,
