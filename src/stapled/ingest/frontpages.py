@@ -276,7 +276,7 @@ def load_frontpages(
 
                     # Upsert fp_article_meta
                     cursor = conn.execute(
-                        "SELECT title_variants FROM fp_article_meta WHERE url = ?",
+                        "SELECT last_seen FROM fp_article_meta WHERE url = ?",
                         (norm_url,),
                     )
                     meta_row = cursor.fetchone()
@@ -335,6 +335,14 @@ def load_frontpages(
                         except sqlite3.IntegrityError:
                             counts["skipped"] += 1
                             continue
+
+                    elif norm_url not in url_cache:
+                        # Pruned from the database on purpose: do not bring it back
+                        counts["skipped"] += 1
+
+                    elif commit_date <= _parse_date(meta_row[0]):
+                        # Commit of an earlier run: nothing to learn from it
+                        counts["articles_updated"] += 1
 
                     else:
                         # Existing article: check for title variant
