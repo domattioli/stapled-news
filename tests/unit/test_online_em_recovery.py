@@ -208,3 +208,26 @@ def test_n_obs_counts_claims_about_events_that_did_not_happen():
     stats = OnlineEM(outlet_ids, conn=conn).e_step_batch(events)["batch_stats"]
     for o in outlet_ids:
         assert stats[o]["n_obs"] == pytest.approx(5 * 0.8)
+
+
+def test_resume_from_the_database_equals_an_uninterrupted_run():
+    rng = np.random.default_rng(5)
+    sens, spec = rng.uniform(0.55, 0.95, 6), rng.uniform(0.55, 0.95, 6)
+    runs = []
+    for split in (None, 96):
+        conn, outlet_ids, event_ids, _ = _planted_stream(5, sens, spec, n_events=200)
+        em = OnlineEM(outlet_ids, conn=conn)
+        if split:
+            _train(em, event_ids[:split], batch_size=8)
+            em = OnlineEM(outlet_ids, conn=conn)
+            _train(em, event_ids[split:], batch_size=8)
+        else:
+            _train(em, event_ids, batch_size=8)
+        snapshots = conn.execute(
+            "SELECT batch, outlet_id, reliability FROM reliability_snapshot ORDER BY batch, outlet_id"
+        ).fetchall()
+        batches_seen = conn.execute("SELECT batches_seen FROM em_state").fetchone()[0]
+        runs.append((em.sens, em.spec, em.pi, em.params(), em.ll_trace, snapshots, batches_seen))
+        conn.close()
+    assert runs[0] == runs[1]
+    assert runs[0][-1] == 25

@@ -51,6 +51,7 @@ class OnlineEM:
         self.n_obs = {o: 0 for o in outlet_ids}
         self.pi = 0.5
         self.ll_trace = []
+        self.first_step = 0  # step index of this object's batch 0; > 0 after a resume
 
         # Load from em_state if available; create if missing
         if conn:
@@ -75,12 +76,16 @@ class OnlineEM:
     def _load_state(self, conn: sqlite3.Connection) -> None:
         """Load em_state and suffstats from database."""
         try:
-            cursor = conn.execute("SELECT prior_pi, ll_trace_json FROM em_state WHERE id = 1")
+            cursor = conn.execute("SELECT prior_pi, ll_trace_json, batches_seen FROM em_state WHERE id = 1")
             row = cursor.fetchone()
             if row:
                 self.pi = row[0] if row[0] is not None else 0.5
                 if row[1]:
                     self.ll_trace = json.loads(row[1])
+                # Skipped batches leave gaps in the step index, so the last snapshot
+                # can be ahead of the batch count.
+                last_batch = conn.execute("SELECT MAX(batch) FROM reliability_snapshot").fetchone()[0]
+                self.first_step = max(row[2] or 0, -1 if last_batch is None else last_batch + 1)
         except Exception:  # noqa: BLE001, S110 - best-effort persistence; in-memory state stays valid
             pass
 
@@ -96,15 +101,8 @@ class OnlineEM:
                     self.exp_tn[outlet_id] = exp_tn if exp_tn else 0.0
                     self.exp_fn[outlet_id] = exp_fn if exp_fn else 0.0
                     self.n_obs[outlet_id] = n_obs if n_obs else 0
-
-                    # Derive sens/spec
-                    tp = self.exp_tp[outlet_id]
-                    fp = self.exp_fp[outlet_id]
-                    tn = self.exp_tn[outlet_id]
-                    fn = self.exp_fn[outlet_id]
-
-                    self.sens[outlet_id] = tp / (tp + fn) if (tp + fn) > 0 else 0.7
-                    self.spec[outlet_id] = tn / (tn + fp) if (tn + fp) > 0 else 0.7
+            if self.first_step > 0:
+                self._m_step(self._step_size(self.first_step - 1))
         except Exception:  # noqa: BLE001, S110 - best-effort persistence; in-memory state stays valid
             pass
 
@@ -310,12 +308,13 @@ class OnlineEM:
 
         Args:
             batch_stats: {outlet_id → {exp_tp, exp_fp, exp_tn, exp_fn, n_obs}}
-            t: Batch index (0-indexed)
+            t: Batch index within this object's run (0-indexed). After a resume from the
+                database, the batches already stored are added to it.
             posteriors: {event_id → [P(s=0), P(s=1)]} of the batch, for the class
                 prior pi. Defaults to the ones e_step_batch put in batch_stats.
         """
-        # Robbins-Monro: γ_t = (t+2)**-0.6
-        gamma = (t + 2.0) ** (-0.6)
+        t += self.first_step
+        gamma = self._step_size(t)
 
         suffstats_rows = []
         snapshot_rows = []
@@ -394,6 +393,11 @@ class OnlineEM:
         )
 
         self.conn.commit()
+
+    @staticmethod
+    def _step_size(t: int) -> float:
+        """Robbins-Monro: γ_t = (t+2)**-0.6"""
+        return (t + 2.0) ** (-0.6)
 
     def _m_step(self, gamma: float) -> None:
         """
