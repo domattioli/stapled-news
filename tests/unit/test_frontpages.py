@@ -1,7 +1,10 @@
 """Unit tests for frontpage-archive-2026 loader."""
 
 import json
+import os
 import subprocess
+
+import pytest
 
 from stapled.db import connect
 from stapled.ingest.frontpages import load_frontpages
@@ -615,3 +618,60 @@ def test_empty_repo_fields(tmp_path):
     assert counts["articles_new"] == 2
     # 2 should be skipped
     assert counts["skipped"] >= 1
+
+
+def _commit_snapshot(repo, when, files):
+    """Commit {"outlet/file.json": [titles]} with the given committer date."""
+    for name, titles in files.items():
+        path = repo / "docs" / "snapshots" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        articles = [
+            {"title": t, "teaser": "", "url": f"https://{name}/{t.replace(' ', '-')}"}
+            for t in titles
+        ]
+        path.write_text(json.dumps({"articles": articles}))
+    env = {**os.environ, "GIT_COMMITTER_DATE": when, "GIT_AUTHOR_DATE": when}
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"]
+    if not (repo / ".git").exists():
+        subprocess.run([*git, "init", "-q"], cwd=repo, check=True)
+    subprocess.run([*git, "add", "-A"], cwd=repo, check=True)
+    subprocess.run([*git, "commit", "-q", "-m", when], cwd=repo, check=True, env=env)
+
+
+@pytest.mark.parametrize(
+    "since,until,expected",
+    [
+        ("2026-05-14", None, ["Zweiter Tag", "Dritter Tag"]),
+        (None, "2026-05-15", ["Erster Tag", "Zweiter Tag"]),
+        ("2026-05-14T00:00:00", "2026-05-14T23:00:00", ["Zweiter Tag"]),
+        ("2026-05-14T09:00:00+00:00", None, ["Dritter Tag"]),
+    ],
+)
+def test_date_filter_accepts_plain_dates(tmp_path, since, until, expected):
+    """--since 2026-05-14 raised TypeError: commit dates carry an offset."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    for day, title in ((13, "Erster Tag"), (14, "Zweiter Tag"), (15, "Dritter Tag")):
+        _commit_snapshot(repo, f"2026-05-{day}T08:00:00+00:00", {"welt.de/politik.json": [title]})
+
+    conn = connect(str(tmp_path / "test.db"))
+    load_frontpages(conn, repo_path=str(repo), since=since, until=until)
+    titles = [r[0] for r in conn.execute("SELECT title FROM article ORDER BY id")]
+    assert titles == expected
+
+
+def test_article_is_stored_with_the_section_it_came_from(tmp_path):
+    """Every article got the name of the last file in the outlet's directory."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _commit_snapshot(repo, "2026-05-13T08:00:00+00:00", {
+        "spiegel.de/ausland.json": ["Wahl in Frankreich"],
+        "spiegel.de/politik.html.json": ["Haushalt beschlossen"],
+        "spiegel.de/wirtschaft.json": ["Zinsen steigen"],  # not a political section
+    })
+    conn = connect(str(tmp_path / "test.db"))
+    load_frontpages(conn, repo_path=str(repo))
+    sections = dict(map(tuple, conn.execute(
+        "SELECT a.title, m.section FROM article a JOIN fp_article_meta m ON m.url = a.url"
+    )))
+    assert sections == {"Wahl in Frankreich": "ausland", "Haushalt beschlossen": "politik"}
