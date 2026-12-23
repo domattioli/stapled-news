@@ -1,8 +1,10 @@
 """OnlineEM on planted Dawid-Skene streams: does it learn, stay stable and resume?"""
 
+import json
 import sqlite3
 
 import numpy as np
+import pytest
 
 from stapled.db import connect
 from stapled.infer.online_em import OnlineEM
@@ -144,3 +146,54 @@ def test_batch_may_hold_more_events_than_sqlite_allows_variables():
     conn.setlimit(sqlite3.SQLITE_LIMIT_VARIABLE_NUMBER, 50)
     em = OnlineEM(outlet_ids, conn=conn)
     assert set(em.e_step_batch(event_ids)["posteriors"]) == set(event_ids)
+
+
+def test_event_with_thousands_of_claims_is_decided_by_the_evidence():
+    """1100 outlets report the event, 900 deny it; the plain product underflows to 0."""
+    observations = [1] * 1100 + [0] * 900
+    conn = connect(":memory:")
+    outlet_ids = _add_outlets(conn, len(observations))
+    event_id = _add_event(conn, outlet_ids, observations)
+    conn.commit()
+    em = OnlineEM(outlet_ids, conn=conn)
+    assert em.e_step_batch([event_id])["posteriors"][event_id][1] > 0.99
+
+    claims = [
+        {"outlet_id": o, "observation": x, "certainty": 1.0}
+        for o, x in zip(outlet_ids, observations)
+    ]
+    assert em.e_step_batch([{"event_id": event_id, "claims": claims}])[event_id][1] > 0.99
+
+
+def test_batch_log_likelihood_sums_out_the_latent_state():
+    """batch_ll is sum over events of log(sum over states of prior * product of claims)."""
+    conn = connect(":memory:")
+    outlet_ids = _add_outlets(conn, 3)
+    observations = [[1, 1, 0], [0, 0, None], [1, None, 1]]
+    events = [_add_event(conn, outlet_ids, obs, certainty=0.8) for obs in observations]
+    conn.commit()
+    em = OnlineEM(outlet_ids, conn=conn)
+    em.pi = 0.3
+    em.sens = dict(zip(outlet_ids, [0.9, 0.6, 0.7]))
+    em.spec = dict(zip(outlet_ids, [0.8, 0.75, 0.55]))
+
+    expected = 0.0
+    for obs in observations:
+        total = 0.0
+        for state, prior in ((0, 0.7), (1, 0.3)):
+            p = prior
+            for outlet_id, x in zip(outlet_ids, obs):
+                if x is None:
+                    continue
+                accuracy = em.sens[outlet_id] if state else em.spec[outlet_id]
+                correct = 0.8 * accuracy + 0.2 * 0.5
+                p *= correct if x == state else 1 - correct
+            total += p
+        expected += np.log(total)
+
+    result = em.e_step_batch(events)
+    assert result["batch_ll"] == pytest.approx(expected, abs=1e-9)
+
+    em.accumulate(result["batch_stats"], 0)
+    trace = conn.execute("SELECT ll_trace_json FROM em_state WHERE id = 1").fetchone()[0]
+    assert json.loads(trace) == [result["batch_ll"]]

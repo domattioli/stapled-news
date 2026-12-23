@@ -1,6 +1,7 @@
 """Online EM for streaming Dawid-Skene (Cappé-Moulines)."""
 
 import json
+import math
 import sqlite3
 from datetime import UTC, datetime
 
@@ -147,6 +148,41 @@ class OnlineEM:
         else:
             raise ValueError("Invalid event input format")
 
+    def _event_posterior(
+        self, claims: list[dict], anchor_true_state: int | None
+    ) -> tuple[np.ndarray, float]:
+        """
+        Posterior of one event from its claims, computed in log space.
+
+        Returns:
+            ([P(s=0), P(s=1)], log P(claims)); the second value ignores the anchor.
+        """
+        log_s0 = math.log(1.0 - self.pi)
+        log_s1 = math.log(self.pi)
+
+        for claim in claims:
+            obs = claim["observation"]
+            cert = claim.get("certainty", 0.5)
+            w = claim.get("weight", 1.0)
+
+            # Certainty as temperature, vote weight as exponent
+            p_correct_s0 = self.spec[claim["outlet_id"]] * cert + (1 - cert) * 0.5
+            p_correct_s1 = self.sens[claim["outlet_id"]] * cert + (1 - cert) * 0.5
+            p_correct_s0 = min(max(p_correct_s0, 1e-9), 1 - 1e-9)
+            p_correct_s1 = min(max(p_correct_s1, 1e-9), 1 - 1e-9)
+            log_s0 += w * math.log(p_correct_s0 if obs == 0 else 1 - p_correct_s0)
+            log_s1 += w * math.log(p_correct_s1 if obs == 1 else 1 - p_correct_s1)
+
+        log_evidence = float(np.logaddexp(log_s0, log_s1))
+
+        # Clamp to anchor if exists
+        if anchor_true_state is not None:
+            p_s1 = 0.99 if anchor_true_state else 0.01
+        else:
+            p_s1 = min(max(math.exp(log_s1 - log_evidence), 1e-9), 1 - 1e-9)
+
+        return np.array([1.0 - p_s1, p_s1]), log_evidence
+
     def _e_step_from_dicts(self, events: list[dict]) -> dict[int, np.ndarray]:
         """E-step from event dicts."""
         posteriors = {}
@@ -159,65 +195,7 @@ class OnlineEM:
             # Check for anchor
             anchor_true_state = self._get_anchor(event_id) if self.conn else None
 
-            # Compute likelihood per state
-            ll_s0 = (1.0 - self.pi)
-            ll_s1 = self.pi
-
-            for claim in claims:
-                outlet_id = claim["outlet_id"]
-                obs = claim["observation"]
-                cert = claim.get("certainty", 0.5)
-                w = claim.get("weight", 1.0)
-
-                sens = self.sens[outlet_id]
-                spec = self.spec[outlet_id]
-
-                # P(obs | state, sens, spec, cert)
-                for true_state in [0, 1]:
-                    if true_state == 1:
-                        p_correct = sens
-                    else:
-                        p_correct = spec
-
-                    # Certainty as temperature
-                    p_correct = p_correct * cert + (1 - cert) * 0.5
-                    p_correct = np.clip(p_correct, 1e-9, 1 - 1e-9)
-
-                    p_obs_given_state = p_correct if obs == true_state else 1 - p_correct
-
-                    # Apply fractional weight via exponentiation
-                    p_obs_given_state = p_obs_given_state ** w
-
-                    if true_state == 0:
-                        ll_s0 *= p_obs_given_state
-                    else:
-                        ll_s1 *= p_obs_given_state
-
-            # Normalize
-            total = ll_s0 + ll_s1
-            if total > 0:
-                p_s0 = ll_s0 / total
-                p_s1 = ll_s1 / total
-            else:
-                p_s0 = p_s1 = 0.5
-
-            # Clamp to anchor if exists
-            if anchor_true_state is not None:
-                if anchor_true_state == 0:
-                    p_s0, p_s1 = 0.99, 0.01
-                else:
-                    p_s0, p_s1 = 0.01, 0.99
-
-            # Clip to avoid extremes
-            p_s0 = np.clip(p_s0, 1e-9, 1 - 1e-9)
-            p_s1 = np.clip(p_s1, 1e-9, 1 - 1e-9)
-
-            # Renormalize
-            total = p_s0 + p_s1
-            p_s0 /= total
-            p_s1 /= total
-
-            posteriors[event_id] = np.array([p_s0, p_s1])
+            posteriors[event_id], _ = self._event_posterior(claims, anchor_true_state)
 
         return posteriors
 
@@ -230,7 +208,8 @@ class OnlineEM:
             outlet_params: Optional outlet parameters
 
         Returns:
-            Dict with keys: "posteriors", "batch_stats", "batch_ll"
+            Dict with keys: "posteriors", "batch_stats", "batch_ll" (log-likelihood of
+            the batch's claims with the latent states summed out)
         """
         if not self.conn:
             raise ValueError("No database connection set")
@@ -298,65 +277,9 @@ class OnlineEM:
             # Check for anchor
             anchor_true_state = self._get_anchor(event_id)
 
-            # Compute likelihood per state
-            ll_s0 = (1.0 - self.pi)
-            ll_s1 = self.pi
-
-            for claim in claims:
-                outlet_id = claim["outlet_id"]
-                obs = claim["observation"]
-                cert = claim.get("certainty", 0.5)
-                w = claim.get("weight", 1.0)
-
-                sens = self.sens[outlet_id]
-                spec = self.spec[outlet_id]
-
-                # P(obs | state, sens, spec, cert)
-                for true_state in [0, 1]:
-                    if true_state == 1:
-                        p_correct = sens
-                    else:
-                        p_correct = spec
-
-                    # Certainty as temperature
-                    p_correct = p_correct * cert + (1 - cert) * 0.5
-                    p_correct = np.clip(p_correct, 1e-9, 1 - 1e-9)
-
-                    p_obs_given_state = p_correct if obs == true_state else 1 - p_correct
-
-                    # Apply fractional weight via exponentiation
-                    p_obs_given_state = p_obs_given_state ** w
-
-                    if true_state == 0:
-                        ll_s0 *= p_obs_given_state
-                    else:
-                        ll_s1 *= p_obs_given_state
-
-            # Normalize
-            total = ll_s0 + ll_s1
-            if total > 0:
-                p_s0 = ll_s0 / total
-                p_s1 = ll_s1 / total
-            else:
-                p_s0 = p_s1 = 0.5
-
-            # Clamp to anchor if exists
-            if anchor_true_state is not None:
-                if anchor_true_state == 0:
-                    p_s0, p_s1 = 0.99, 0.01
-                else:
-                    p_s0, p_s1 = 0.01, 0.99
-
-            # Clip to avoid extremes
-            p_s0 = np.clip(p_s0, 1e-9, 1 - 1e-9)
-            p_s1 = np.clip(p_s1, 1e-9, 1 - 1e-9)
-
-            # Renormalize
-            total = p_s0 + p_s1
-            p_s0 /= total
-            p_s1 /= total
-
-            posteriors[event_id] = np.array([p_s0, p_s1])
+            posteriors[event_id], log_evidence = self._event_posterior(claims, anchor_true_state)
+            p_s0, p_s1 = posteriors[event_id]
+            batch_ll += log_evidence
 
             # Accumulate batch statistics
             for claim in claims:
@@ -377,33 +300,12 @@ class OnlineEM:
                 else:
                     batch_stats[outlet_id]["exp_fp"] += p_s0 * cert * w
 
-            # Compute log-likelihood
-            for claim in claims:
-                outlet_id = claim["outlet_id"]
-                obs = claim["observation"]
-                cert = claim.get("certainty", 0.5)
-                w = claim.get("weight", 1.0)
-
-                sens = self.sens[outlet_id]
-                spec = self.spec[outlet_id]
-
-                p_correct_s1 = sens * cert + (1 - cert) * 0.5
-                p_correct_s0 = spec * cert + (1 - cert) * 0.5
-                p_correct_s1 = np.clip(p_correct_s1, 1e-9, 1 - 1e-9)
-                p_correct_s0 = np.clip(p_correct_s0, 1e-9, 1 - 1e-9)
-
-                p_obs_s1 = p_correct_s1 if obs == 1 else 1 - p_correct_s1
-                p_obs_s0 = p_correct_s0 if obs == 0 else 1 - p_correct_s0
-
-                p_s0 = posteriors[event_id][0]
-                p_s1 = posteriors[event_id][1]
-                batch_ll += w * np.log(p_s0 * p_obs_s0 + p_s1 * p_obs_s1 + 1e-10)
-
         batch_stats["posteriors"] = posteriors
+        batch_stats["ll"] = batch_ll
         return {
             "posteriors": posteriors,
             "batch_stats": batch_stats,
-            "batch_ll": float(batch_ll),
+            "batch_ll": batch_ll,
         }
 
     def accumulate(self, batch_stats: dict, t: int, posteriors: dict | None = None) -> None:
