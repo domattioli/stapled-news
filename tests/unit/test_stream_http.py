@@ -5,6 +5,7 @@ import io
 import random
 import re
 import threading
+import urllib.error
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
@@ -22,6 +23,7 @@ class Site:
         self.ranges = True  # answer Range with 206
         self.if_range = True  # honour If-Range
         self.cut = None  # close the connection after this many body bytes
+        self.unavailable = None  # answer this Range with 503
         self.requests = []  # (Range, If-Range) of every request
 
 
@@ -32,6 +34,9 @@ class Handler(BaseHTTPRequestHandler):
         if_range = self.headers.get("If-Range")
         site.requests.append((byte_range, if_range))
         size = len(site.body)
+        if byte_range and byte_range == site.unavailable:
+            self.send_error(503)
+            return
 
         # RFC 9110 13.1.5: If-Range uses the strong comparison.
         stale = if_range is not None and (if_range != site.etag or if_range.startswith("W/"))
@@ -201,16 +206,18 @@ def test_shrunken_file_is_read_again(site, conn, etags):
     assert _cursor(conn) == (len(site.body), etags[1], 2, 1)
 
 
-def test_missing_header_on_resume_is_an_error(site, conn):
+def test_failed_header_request_on_resume_is_an_error(site, conn):
     """Without column names every remaining row was dropped and the source closed."""
     site.etag = '"v1"'
     _interrupted(site, conn)
     before = _cursor(conn)
-    site.body = b"\n" * before[0] + site.body[before[0]:]  # same ETag, header gone
+    site.unavailable = "bytes=0-4095"
 
-    with pytest.raises(RuntimeError, match="header"):
+    with pytest.raises(urllib.error.HTTPError, match="503"):
         _read(site, conn)
     assert _cursor(conn) == before
+    site.unavailable = None
+    assert _read(site, conn) == _dicts(OLD[3:])
 
 
 TRICKY = [
@@ -275,3 +282,27 @@ def test_stopping_after_any_batch_loses_and_repeats_nothing(site, conn, seed):
         rows += _read(site, conn, rng.randint(1, 3000), max_batches=rng.randint(1, 4))
     assert rows == _dicts(expected)
     assert _cursor(conn) == (len(site.body), '"v1"', len(expected), 1)
+
+
+def test_source_without_one_valid_row_is_not_marked_done(site, conn):
+    """An HTML error page sent with status 200 closed the source for good."""
+    site.body = b"<html>\n" + b"<p>Service unavailable, try later</p>\n" * 5
+    for _ in range(2):  # the next run must not turn the failure into success
+        with pytest.raises(RuntimeError, match="Malformed record rate"):
+            _read(site, conn)
+        assert _cursor(conn)[3] == 0
+
+    site.body = _csv(OLD)
+    assert _read(site, conn) == _dicts(OLD)
+
+
+def test_blank_lines_are_not_malformed_records(site, conn):
+    site.body = b"\n" + _csv(OLD) + b"\n\r\n\n"
+    assert _read(site, conn) == _dicts(OLD)
+    assert _cursor(conn)[3] == 1
+
+
+def test_byte_order_mark_is_not_part_of_the_first_column_name(site, conn):
+    site.etag, site.body = '"v1"', b"\xef\xbb\xbf" + _csv(OLD)
+    first = _read(site, conn, max_batches=2)
+    assert first + _read(site, conn) == _dicts(OLD)

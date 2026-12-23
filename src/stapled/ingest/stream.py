@@ -106,37 +106,35 @@ def iter_remote_lines(
                 record_bytes = len(raw_record) + 1  # +1 for newline
                 record_text = _decode_record(raw_record)
 
-                # At offset==0, first record is header (only if fieldnames not provided)
-                if byte_offset == 0 and consumed_bytes == 0 and fieldnames is None:
-                    try:
-                        reader = csv.reader(io.StringIO(record_text), delimiter=delimiter)
-                        row = next(reader)
-                        headers = [h.strip() for h in row]
-                        consumed_bytes += record_bytes
-                        continue
-                    except Exception:  # noqa: BLE001, S110 - tolerate malformed records and header sniffing failures
-                        pass
+                if not record_text.strip("\r"):
+                    consumed_bytes += record_bytes
+                    continue  # blank line, not a record
+
+                # First record is header (unless fieldnames or a resume supplied it)
+                if headers is None:
+                    headers = _parse_header(record_text, delimiter)
+                    consumed_bytes += record_bytes
+                    continue
 
                 # Parse data row
-                if headers is not None:
-                    try:
-                        if quoting:
-                            reader = csv.reader(io.StringIO(record_text), delimiter=delimiter)
-                            row = next(reader)
-                            values = [v.strip() for v in row]
-                        else:
-                            # Plain split: no quote logic
-                            values = [v.strip() for v in record_text.split(delimiter)]
-                        if len(values) == len(headers):
-                            row_dict = dict(zip(headers, values))
-                            batch_rows.append(row_dict)
-                            batch_byte_count += record_bytes
-                            rows_ingested += 1
-                            total_records += 1
-                        else:
-                            malformed_count += 1
-                    except Exception:  # noqa: BLE001 - tolerate malformed records and header sniffing failures
+                try:
+                    if quoting:
+                        reader = csv.reader(io.StringIO(record_text), delimiter=delimiter)
+                        row = next(reader)
+                        values = [v.strip() for v in row]
+                    else:
+                        # Plain split: no quote logic
+                        values = [v.strip() for v in record_text.split(delimiter)]
+                    if len(values) == len(headers):
+                        row_dict = dict(zip(headers, values))
+                        batch_rows.append(row_dict)
+                        batch_byte_count += record_bytes
+                        rows_ingested += 1
+                        total_records += 1
+                    else:
                         malformed_count += 1
+                except Exception:  # noqa: BLE001 - tolerate malformed records
+                    malformed_count += 1
 
                 consumed_bytes += record_bytes
 
@@ -178,14 +176,9 @@ def iter_remote_lines(
             except Exception:  # noqa: BLE001 - tolerate malformed records and header sniffing failures
                 malformed_count += 1
 
-        # Yield remaining batch; always advance cursor past consumed tail bytes
-        if batch_rows:
-            yield batch_rows
-        if consumed_bytes:
-            byte_offset += consumed_bytes
-            _update_cursor(conn, cursor_id, byte_offset, new_etag, rows_ingested)
-
-        # Check malformed rate before marking done
+        # Check malformed rate before the cursor passes the last records, so that
+        # the next run reports the same failure instead of an empty success
+        total_records += malformed_count
         if total_records > 0:
             malformed_rate = malformed_count / total_records
             if malformed_rate > malformed_threshold:
@@ -195,12 +188,20 @@ def iter_remote_lines(
                     f"({malformed_count} malformed of {total_records} total records)"
                 )
 
+        # Yield remaining batch; always advance cursor past consumed tail bytes
+        if batch_rows:
+            yield batch_rows
+        if consumed_bytes:
+            byte_offset += consumed_bytes
+            _update_cursor(conn, cursor_id, byte_offset, new_etag, rows_ingested)
+
         # Mark as done only if we've read all bytes
         if not is_complete:
             raise ConnectionError(
                 f"{url} ended at byte {received} of {total_size}; run again to resume"
             )
         _mark_done(conn, cursor_id)
+
 
 def _fetch_header(url: str, delimiter: str) -> list[str] | None:
     """Column names from the first record of url. None if there are none."""
@@ -213,8 +214,16 @@ def _fetch_header(url: str, delimiter: str) -> list[str] | None:
         if e.code == 416:  # the file is empty now
             return None
         raise
-    record = _decode_record(_split_quoted_records(chunk.decode("latin-1"))[0])
-    return [h.strip() for h in next(csv.reader(io.StringIO(record), delimiter=delimiter), [])] or None
+    for record in _split_quoted_records(chunk.decode("latin-1")):
+        if record.strip("\r"):
+            return _parse_header(_decode_record(record), delimiter)
+    return None
+
+
+def _parse_header(record_text: str, delimiter: str) -> list[str]:
+    """Column names, without the byte order mark some exports start with."""
+    reader = csv.reader(io.StringIO(record_text.removeprefix("\ufeff")), delimiter=delimiter)
+    return [h.strip() for h in next(reader)]
 
 
 def _open_at(url: str, byte_offset: int, etag: str | None):
