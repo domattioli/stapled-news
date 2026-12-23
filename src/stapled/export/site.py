@@ -42,7 +42,7 @@ def export_run(conn: sqlite3.Connection, run_id: int, out_dir: str) -> None:
         if not recovery_row or recovery_row[0] != "PASS":
             raise GateError(
                 f"Synthetic run {run_id} lacks PASS recovery verdict. "
-                "Run 'stapled score --run {run_id}' first."
+                f"Run 'stapled score --run {run_id}' first."
             )
 
     # Load events
@@ -81,7 +81,7 @@ def export_run(conn: sqlite3.Connection, run_id: int, out_dir: str) -> None:
             "inferred_state_text": "happened" if state else "did not happen",
             "magnitude_bucket": magnitude,
             "confidence": confidence,
-            "confidence_pct": int(confidence * 100),
+            "confidence_pct": round(confidence * 100),
             "corroboration": corroboration,
             "weights": weight_details,
         })
@@ -153,6 +153,13 @@ def export_run(conn: sqlite3.Connection, run_id: int, out_dir: str) -> None:
         "charts": chart_metadata,
     }
 
+    # The ISOT corpus has no real publisher names: say what its outlets are.
+    if corpus_id is None and any(o["name"].startswith("fake:") for o in outlets):
+        run_data["footer_note"] = (
+            "Outlets derived from ISOT dataset labels (reuters + fake:<channel> pseudo-outlets); "
+            "reliability/bias are model estimates, not editorial judgments."
+        )
+
     # Write run_<run_id>.json
     run_json_path = out_path / f"run_{run_id_val}.json"
     run_json_path.write_text(json.dumps(run_data, indent=2))
@@ -176,10 +183,3 @@ def export_run(conn: sqlite3.Connection, run_id: int, out_dir: str) -> None:
     run_html = run_template.render(**run_data)
     run_html_path = out_path / f"run_{run_id_val}.html"
     run_html_path.write_text(run_html)
-
-    # Add note for real runs
-    if corpus_id is None:
-        # Real run: add footer note about derived outlets
-        footer_note = "Outlets derived from ISOT dataset labels (reuters + fake:<channel> pseudo-outlets); reliability/bias are model estimates, not editorial judgments."
-        # Could add to run_data or template context
-        run_data["footer_note"] = footer_note

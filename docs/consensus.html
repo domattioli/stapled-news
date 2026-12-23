@@ -633,9 +633,9 @@
     <div class="container">
         <div class="article-header">
             <div class="article-kicker">US Corpus Analysis</div>
-            <h1 class="article-title">Wire Syndication, Not Political Lean, Predicts How Far an Outlet's Headline Sits from Consensus</h1>
+            <h1 class="article-title">Political Lean Barely Predicts How Far an Outlet's Headline Sits from Consensus</h1>
             <div class="article-dek">Data spans <span id="header-date-range">—</span></div>
-            <p class="article-dek" style="font-size:16px; color:#666;"><strong>What is STAPLE?</strong> A medical-imaging algorithm (Warfield et al., 2004). When several radiologists trace the same tumor and disagree, STAPLE (Simultaneous Truth and Performance Level Estimation) builds the best-estimate outline with no answer key. Not a majority vote: it starts with a rough vote, scores each radiologist's reliability against that draft, redraws the outline weighting careful tracers over sloppy ones, and repeats until estimate and scores stop moving. Each rater gets two numbers, <em>sensitivity</em> (catches what is there) and <em>specificity</em> (avoids marking what isn't). Here outlets are the radiologists, a breaking story is the tumor, headlines are the tracings. STAPLE builds the consensus headline and measures how far each outlet drifts from it.</p>
+            <p class="article-dek" style="font-size:16px; color:#666;"><strong>What is STAPLE?</strong> A medical-imaging algorithm (Warfield et al., 2004). When several radiologists trace the same tumor and disagree, STAPLE (Simultaneous Truth and Performance Level Estimation) builds the best-estimate outline with no answer key. Not a majority vote: it starts with a rough vote, scores each radiologist's reliability against that draft, redraws the outline weighting careful tracers over sloppy ones, and repeats until estimate and scores stop moving. Each rater gets two numbers, <em>sensitivity</em> (catches what is there) and <em>specificity</em> (avoids marking what isn't). Here outlets are the radiologists, a breaking story is the tumor, headlines are the tracings. The consensus on this page is simpler than STAPLE: a weighted TF-IDF average of each story's headlines. An outlet's score is how far its headlines sit from that average.</p>
         </div>
 
         <nav class="toc" aria-label="Table of contents">
@@ -661,7 +661,7 @@
             <h2 class="section-title">Wording Distance Measures Outlet Style, Not Editorial Stance</h2>
             <div class="article-body">
                 <p>Media-bias debate turns on story choice and stance. This project measures something narrower: whether an outlet phrases breaking news like the rest of the field or rewords it. We collect headlines for the same story across outlets, compute the consensus wording, and measure drift, how far each outlet's version sits from it. Drift is a style metric, not truth and not lean. Write like everyone else, score low; rewrite, score high.</p>
-                <p>Much apparent agreement is wire syndication: a story hits the wire and dozens of outlets run the headline verbatim. Before measuring consensus we collapse byte-identical copies to a single vote; uncollapsed, syndication would manufacture consensus. What remains is distance from the pack.</p>
+                <p>Much apparent agreement is wire syndication: a story hits the wire and dozens of outlets run the headline verbatim. Before measuring consensus we collapse identical copies to a single vote; uncollapsed, syndication would manufacture consensus. What remains is distance from the pack.</p>
             </div>
 
             <!-- Syndication Callout -->
@@ -694,11 +694,11 @@
 
         <div class="article-body" id="sec-take" style="margin-top: 40px; border-top: 1px solid #eee; padding-top: 30px;">
             <div class="commentary-kicker">THE TAKE</div>
-            <p>Nearest the consensus wording: <span id="top-outlet-text">—</span> (mean drift <span id="top-dist-text">—</span>) against a field mean of <span id="field-mean-text">—</span> across <span id="ranked-outlets-text">—</span> ranked outlets. Farthest: <span id="bottom-outlet-text">—</span> (mean drift <span id="bottom-dist-text">—</span>). Outlets at either end typically have few analyzed headlines, so they mark the range, not the most stable estimates. The gap is style, not lean: outlets near consensus run wire copy verbatim; outlets far from it write distinctive headlines for the same story. Left, center, and right differ only slightly in mean drift (exact gap in the next section). Distance is not a lean detector.</p>
+            <p>Nearest the consensus wording: <span id="top-outlet-text">—</span> (mean drift <span id="top-dist-text">—</span>) against a field mean of <span id="field-mean-text">—</span> across <span id="ranked-outlets-text">—</span> ranked outlets. Farthest: <span id="bottom-outlet-text">—</span> (mean drift <span id="bottom-dist-text">—</span>). Outlets at either end typically have few analyzed headlines, so they mark the range, not the most stable estimates. The gap is style, not lean. Left, center, and right differ only slightly in mean drift (exact gap in the next section). Distance is not a lean detector.</p>
 
-            <p>Does the consensus wording itself lean? A story with <span id="left-share-text">51</span> percent left-rated outlet share and <span id="right-share-text">24</span> percent right-rated share produces a raw average that leans left by arithmetic alone, whatever any outlet wrote. The direction analysis below corrects for this: its consensus centroid weights left, center, right, and unrated outlets equally per story, so no camp defines consensus by outnumbering the others.</p>
+            <p>Does the consensus wording itself lean? A story with <span id="left-share-text">—</span> percent left-rated outlet share and <span id="right-share-text">—</span> percent right-rated share produces a raw average that leans left by arithmetic alone, whatever any outlet wrote. The direction analysis below corrects for this: its consensus centroid weights left, center, right, and unrated outlets equally per story, so no camp defines consensus by outnumbering the others.</p>
 
-            <p>Corpus depth: <span id="n-events-text">141</span> analyzed stories from <span id="corpus-span-text">—</span> of collection, growing by roughly <span id="collector-rate-text">—</span> headlines a day. Confidence intervals keep narrowing; individual rankings may still shift, most at either end where headline counts are low.</p>
+            <p>Corpus depth: <span id="n-events-text">—</span> analyzed stories from <span id="corpus-span-text">—</span> of collection, growing by roughly <span id="collector-rate-text">—</span> headlines a day. Confidence intervals should narrow as it grows; individual rankings may still shift, most at either end where headline counts are low.</p>
         </div>
 
         <div class="stats-strip" id="stats-strip">
@@ -721,13 +721,13 @@
         </div>
 
         <div class="callout-box">
-            <strong>Consensus is not truth.</strong> Distance is per-outlet wording divergence from the cross-outlet consensus headline. Confidence intervals are tight for corpus-wide aggregates and wide for outlets with few analyzed headlines. Read the validation section before treating any single number as final.
+            <strong>Consensus is not truth.</strong> Distance is per-outlet wording divergence from the cross-outlet consensus headline. Confidence intervals are tight for corpus-wide aggregates and wide for outlets with few analyzed headlines; an outlet with one headline has no interval. Read the validation section before treating any single number as final.
         </div>
 
         <!-- Chart 1: Outlet Ranking (FiveThirtyEight style) -->
         <div class="section" id="sec-ranking">
-            <h2 class="section-title">Nearness to Consensus Tracks Wire-Copy Volume, Not Political Lean</h2>
-            <p class="tldr"><b>TL;DR</b> &nbsp;<span id="tldr-outlets-ranking">—</span> outlets ranked by mean distance from consensus across <span id="tldr-articles-ranking">—</span> analyzed headlines. Nearest: wire-copy-heavy affiliates with few analyzed headlines each. Farthest: outlets that write distinctive headlines. Lean does not correlate with distance.</p>
+            <h2 class="section-title">Nearness to Consensus Does Not Track Political Lean</h2>
+            <p class="tldr"><b>TL;DR</b> &nbsp;<span id="tldr-outlets-ranking">—</span> outlets ranked by mean distance from consensus across <span id="tldr-articles-ranking">—</span> analyzed headlines. Most outlets at either end have few analyzed headlines each. Lean does not correlate with distance.</p>
             <div class="plotly-container">
                 <div id="us-ranking"></div>
             </div>
@@ -750,7 +750,7 @@
         <div class="section" id="sec-panel">
             <div class="article-kicker" style="margin-bottom: 15px;">PANEL COMPOSITION</div>
             <h2 class="section-title">Left, Center, and Right Outlets Drift Nearly the Same Distance from Consensus</h2>
-            <p class="tldr"><b>TL;DR</b> &nbsp;Left, center, and right outlets differ in mean drift by at most 0.011 on a 0-1 scale (0.820 vs. 0.814 vs. 0.809). Statistically detectable at this corpus size, too small to use as a lean signal. Drift measures style (how much an outlet rewrites), not stance (which side it favors).</p>
+            <p class="tldr"><b>TL;DR</b> &nbsp;Left, center, and right outlets differ in mean drift by at most <span id="panel-gap-text">—</span> on a 0-1 scale (<span id="panel-means-text">—</span>). Too small to use as a lean signal. Drift measures style (how much an outlet rewrites), not stance (which side it favors).</p>
 
             <!-- Panel Spectrum -->
             <div id="panel-spectrum-container" style="max-width: 740px; margin: 30px auto;">
@@ -767,12 +767,12 @@
                 <div style="font-size: 12px; color: #666; text-align: center;">panel center of gravity</div>
             </div>
 
-            <p class="figure-caption" style="max-width: 740px; margin: 0 auto 25px;">Most of the panel sits left of center. The triangle marks the coverage-weighted middle of all outlets.</p>
+            <p class="figure-caption" style="max-width: 740px; margin: 0 auto 25px;"><span id="panel-left-of-center-text">—</span>% of rated coverage comes from outlets left of center. The triangle marks the coverage-weighted middle of all rated outlets.</p>
 
-            <!-- Small, real gap: compact callout with direction arrow -->
+            <!-- Gap between camps: compact callout with direction arrow -->
             <div class="validation-card" style="max-width: 740px; margin: 30px auto; background: #f5f5f5; border-left: 3px solid #fc4f30;">
                 <div style="font-size: 15px; color: #333; line-height: 1.6;">
-                    <strong>A small, real gap, not a tie.</strong> The three camps sit close in mean drift. The gap is statistically detectable at this corpus size, but distance alone cannot separate the camps in practice. <em>Direction can.</em> <a href="#sec-direction" style="color: #008fd5; text-decoration: none; font-weight: 600;">See the direction section below →</a>
+                    The three camps sit close in mean drift. <span id="panel-gap-verdict">—</span> Distance alone cannot separate the camps in practice. <em>Direction can.</em> <a href="#sec-direction" style="color: #008fd5; text-decoration: none; font-weight: 600;">See the direction section below →</a>
                 </div>
             </div>
 
@@ -782,15 +782,15 @@
         <!-- Lean Axis Section -->
         <div class="section" id="sec-direction">
             <div class="article-kicker" style="margin-bottom: 15px;">CONSENSUS DIRECTION</div>
-            <h2 class="section-title">Correcting for Panel Composition Moves Consensus Wording From Left-of-Center to Near-Neutral</h2>
-            <p class="tldr"><b>TL;DR</b> &nbsp;A naive consensus average is pulled toward whichever camp has more coverage. Weighting left, center, right, and unrated outlets equally per story moves the consensus-wording position toward the 0.5 midpoint. <span id="direction-tldr-verdict">—</span></p>
+            <h2 class="section-title" id="direction-title">Where Consensus Wording Sits When Every Camp Counts Equally</h2>
+            <p class="tldr"><b>TL;DR</b> &nbsp;A naive consensus average is pulled toward whichever camp has more coverage. Weighting left, center, right, and unrated outlets equally per story removes that pull. <span id="direction-tldr-verdict">—</span></p>
             <div class="article-body" style="margin-bottom: 30px;">
-                <p>Distance found the three camps close together. Direction is a different question. For the <span id="n-events-lean-text">43</span> stories with both left-rated and right-rated outlets, we build left-camp and right-camp wording centroids and project the bias-corrected consensus centroid onto the axis between them (camps weighted equally per story, as in the method note). Result: consensus position <span id="mean-position-text">0.47</span> on a 0-1 scale (0 = left-camp wording, 1 = right-camp wording), 95% CI <span id="ci-low-text">0.45</span>-<span id="ci-high-text">0.50</span>. <span id="direction-verdict">—</span></p>
+                <p>Distance found the three camps close together. Direction is a different question. For the <span id="n-events-lean-text">—</span> stories with both left-rated and right-rated outlets, we build left-camp and right-camp wording centroids and project the bias-corrected consensus centroid onto the axis between them (camps weighted equally per story, as in the method note). Result: consensus position <span id="mean-position-text">—</span> on a 0-1 scale (0 = left-camp wording, 1 = right-camp wording), 95% CI <span id="ci-low-text">—</span>-<span id="ci-high-text">—</span>. <span id="direction-verdict">—</span></p>
             </div>
             <div class="plotly-container">
                 <div id="lean-axis-plot"></div>
             </div>
-            <p class="figure-caption">Where each story's consensus headline lands between the left camp's wording (0) and the right camp's (1). Dot size is separation: bigger means the two camps phrased the story more differently. The blue dot is the mean position, near the midpoint. Callouts name the stories that landed furthest left and right.</p>
+            <p class="figure-caption">Where each story's consensus headline lands between the left camp's wording (0) and the right camp's (1). Dot size is separation: bigger means the two camps phrased the story more differently. The blue dot is the mean position, the gray band its 95% confidence interval. Callouts name the stories that landed furthest left and right.</p>
 
             <div class="lean-juxtaposition">
                 <div class="lean-juxtaposition-row">
@@ -815,11 +815,11 @@
                         </div>
                     </div>
                 </div>
-                <div class="lean-juxtaposition-caption" style="max-width: 740px; margin: 0 auto;">The panel is <span id="left-pct-juxtapose-text">51</span>% left-rated by coverage. The consensus-wording position above already corrects for that (camps weighted equally per story); this bar shows panel makeup only.</div>
+                <div class="lean-juxtaposition-caption" style="max-width: 740px; margin: 0 auto;">The panel is <span id="left-pct-juxtapose-text">—</span>% left-rated by coverage. The consensus-wording position above already corrects for that (camps weighted equally per story); this bar shows panel makeup only.</div>
             </div>
 
             <div class="article-body" style="margin-top: 30px; border-top: 1px solid #eee; padding-top: 20px;">
-                <p style="font-size: 15px; color: #666;"><strong>Limitation.</strong> Only <span id="n-events-scored-caveat-text">43</span> of <span id="n-events-total-caveat-text">141</span> analyzed stories have both a left-rated and a right-rated outlet; the rest cannot be coded for direction, including the near-half of the corpus with no AllSides rating (see the unrated-outlet section). Camp separation averages <span id="mean-sep-text">1.08</span>: a real left-versus-right wording difference on these stories, not noise. This is a direction estimate, not truth or accuracy. The correction removes panel composition as an explanation for the position above. <span id="direction-caveat-verdict">—</span></p>
+                <p style="font-size: 15px; color: #666;"><strong>Limitation.</strong> Only <span id="n-events-scored-caveat-text">—</span> of <span id="n-events-total-caveat-text">—</span> analyzed stories have both a left-rated and a right-rated outlet; the rest cannot be coded for direction, including the near-half of the corpus with no AllSides rating (see the unrated-outlet section). Camp separation averages <span id="mean-sep-text">—</span> on a scale from 0 (same wording) to 1.41 (no shared wording). Any two groups of headlines differ to some degree, so this number alone does not prove a left-versus-right split. This is a direction estimate, not truth or accuracy. The correction removes panel composition as an explanation for the position above. <span id="direction-caveat-verdict">—</span></p>
             </div>
         </div>
 
@@ -827,7 +827,7 @@
         <div class="section" id="sec-explorer">
             <h2 class="section-title">Each Outlet's Rewrite: Where Wording Diverges from Consensus Phrase</h2>
             <p class="tldr"><b>TL;DR</b> &nbsp;Consensus headline first, each outlet's version below it. Green words match the consensus wording; red words diverge, intensity scaled to the word's effect on the distance score. Each story shows at most one outlet per AllSides category (left, lean-left, center, lean-right, right, unrated), so no camp fills the card.</p>
-            <p class="figure-caption" style="margin-bottom: 25px;">Each row: wording, distance score, AllSides lean badge. Example stories come from the trailing week so they stay current; the ranking and aggregate charts reflect the full corpus (date ranges above).</p>
+            <p class="figure-caption" style="margin-bottom: 25px;">Each row: wording, distance score, AllSides lean badge. Example stories are the ones the most outlets covered in the full corpus (date range above).</p>
             <div id="explorer-container">
                 <!-- Populated by JS -->
             </div>
@@ -836,23 +836,23 @@
         <!-- Regional Impact Section -->
         <div class="section" id="sec-regional">
             <div class="article-kicker" style="margin-bottom: 15px;">THE UNRATED HALF</div>
-            <h2 class="section-title">Unrated Outlets Are Half the Corpus and Sit Closer to Consensus Than Rated Nationals</h2>
+            <h2 class="section-title" id="regional-title">Unrated Outlets and the Consensus</h2>
             <div class="plotly-container">
                 <div id="regional-impact-plot"></div>
             </div>
-            <p class="figure-caption" style="margin-bottom: 20px;">Mean drift by rating status (values on the bars). Unrated outlets sit nearer the consensus but carry no AllSides label, so the direction analysis cannot individually place the outlets that shape consensus most.</p>
+            <p class="figure-caption" style="margin-bottom: 20px;">Mean drift by rating status (values on the bars). Unrated outlets carry no AllSides label, so the direction analysis cannot place them individually.</p>
             <p id="regional-impact-stat" class="article-body" style="margin-top: 20px; font-size: 15px; color: #333;">
                 <!-- Populated by JS -->
             </p>
             <div class="article-body" style="margin-top: 20px; border-top: 1px solid #eee; padding-top: 20px;">
-                <p style="font-size: 15px; color: #666;"><strong>Limitation: unrated outlets shape the consensus without a place on the left-right axis.</strong> The <span id="regional-unrated-count">491</span> outlets AllSides does not rate, mostly regional and international affiliates, sit closer to consensus than rated nationals (chart above) and are the majority contributor in most analyzed stories. The direction analysis weights an "unrated" bucket equally with left, center, and right when building its corrected centroid, so their wording counts. What it cannot do is place any individual unrated outlet on the axis: AllSides supplies no rating to project against. A wider AllSides export or a secondary rating source would let more of the corpus be individually placed.</p>
+                <p style="font-size: 15px; color: #666;"><strong>Limitation: unrated outlets shape the consensus without a place on the left-right axis.</strong> The <span id="regional-unrated-count">—</span> outlets without a rating in our AllSides table are mostly regional and international outlets. The direction analysis weights an "unrated" bucket equally with left, center, and right when building its corrected centroid, so their wording counts. What it cannot do is place any individual unrated outlet on the axis: our table holds no rating to project against. A wider AllSides export or a secondary rating source would let more of the corpus be individually placed.</p>
             </div>
         </div>
 
         <!-- Validation -->
         <div class="section" id="sec-validation">
-            <h2 class="section-title">Both Validation Gates Pass: Planted Baseline and Split-Half Stability</h2>
-            <p class="tldr"><b>TL;DR</b> &nbsp;V1 (planted baseline) passes: the algorithm separates copiers from noise. V2 (split-half stability) passes at this corpus size, above its 0.6 Spearman threshold; it failed when the corpus held far fewer stories.</p>
+            <h2 class="section-title" id="validation-title">Validation Gates: Planted Baseline and Split-Half Stability</h2>
+            <p class="tldr"><b>TL;DR</b> &nbsp;<span id="validation-v1-verdict">—</span> <span id="validation-v2-verdict">—</span></p>
             <div class="validation-cards" id="validation-cards">
                 <!-- Populated by JS -->
             </div>
@@ -863,9 +863,9 @@
             <div class="article-kicker" style="margin-bottom: 15px;">WHAT'S NEXT</div>
             <h2 class="section-title">Five Paths: Data Depth, Method Improvement, Visualization, and Validation at Scale</h2>
             <ol style="max-width: 740px; margin: 25px auto; font-size: 15px; line-height: 1.7; color: #333;">
-                <li><strong>More two-camp stories.</strong> The direction axis uses a narrower subset (stories with both a left-rated and a right-rated outlet) than the distance ranking. Hourly collection grows that subset and tightens its confidence interval; split-half stability (V2) already passes on the full corpus.</li>
+                <li><strong>More two-camp stories.</strong> The direction axis uses a narrower subset (stories with both a left-rated and a right-rated outlet) than the distance ranking. Daily collection grows that subset and tightens its confidence interval.</li>
                 <li><strong>Expand rated coverage.</strong> An AllSides 2024 CSV plus an MBFC fallback would rate more of the outlets now folded into the single unrated bucket, so more of the corpus can be placed on the left-right axis.</li>
-                <li><strong>Near-duplicate syndication.</strong> Current dedup catches byte-identical wire copy only. MinHash would catch light edits ("The Latest: …", trailing attributions).</li>
+                <li><strong>Near-duplicate syndication.</strong> Current dedup catches identical wire copy only, ignoring case and spacing. MinHash would catch light edits ("The Latest: …", trailing attributions).</li>
                 <li><strong>Embedding distance instead of lexical.</strong> Sentence embeddings measure semantic drift; two headlines paraphrasing one idea read as closer than surface-word cosine allows.</li>
                 <li><strong>Outlet × story heatmap and syndication UpSet.</strong> The heatmap shows coverage gaps and drift together; UpSet shows which outlet combinations republish wire copy verbatim.</li>
             </ol>
@@ -1050,6 +1050,20 @@
             return !!el;
         }
 
+        // Headlines and outlet names come from third-party feeds, and some feeds
+        // deliver them HTML-escaped. Decode them (a textarea holds text, it never
+        // runs markup) and insert the result as text, not as innerHTML.
+        function plainText(s) {
+            const box = document.createElement('textarea');
+            box.innerHTML = s == null ? '' : String(s);
+            return box.value;
+        }
+
+        // Plotly reads a small HTML subset in hover labels and annotations.
+        function plotText(s) {
+            return s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+        }
+
         // Responsive resize handler
         let chartsDrawn = {hero: false, ranking: false, weekly: false, leanAxis: false, regional: false};
         window.addEventListener('resize', function() {
@@ -1072,7 +1086,10 @@
                     for (const item of topSyndicated) {
                         const div = document.createElement('div');
                         div.style.marginBottom = '10px';
-                        div.innerHTML = `<strong>${item.outlets}×</strong>: ${item.headline}`;
+                        const count = document.createElement('strong');
+                        count.textContent = `${item.outlets}×`;
+                        div.appendChild(count);
+                        div.appendChild(document.createTextNode(`: ${plainText(item.headline)}`));
                         container.appendChild(div);
                     }
                 }
@@ -1144,9 +1161,8 @@
         function renderStats(corpus, usData) {
             try {
                 setText('stat-articles', (corpus.n_articles || 0).toLocaleString());
-                setText('stat-outlets', (corpus.n_outlets || 17).toLocaleString());
+                setText('stat-outlets', ((usData.ranking || []).length || corpus.n_outlets || 0).toLocaleString());
                 setText('stat-events', (corpus.n_events || 0).toLocaleString());
-                setText('n-events-text', corpus.n_events || 6);
                 const generated = new Date(usData.generated_at);
                 setText('stat-date', generated.toLocaleDateString('en-US', {year: 'numeric', month: 'short', day: 'numeric'}));
             } catch (err) {
@@ -1178,7 +1194,7 @@
                             opacity: 0.85
                         },
                         hovertemplate: '<b>%{customdata[0]}</b><br>Mean distance: %{x:.3f}<br>Headlines: %{customdata[1]}<extra></extra>',
-                        customdata: ranking.map(r => [r.outlet, r.n_articles]),
+                        customdata: ranking.map(r => [plotText(r.outlet), r.n_articles]),
                         showlegend: false
                     };
 
@@ -1261,7 +1277,7 @@
                 const leanColorMap = {'left': '#008fd5', 'center': '#8b8b8b', 'right': '#fc4f30'};
                 const ciBarTrace = {
                     x: ranking.map(r => r.ci_high - r.ci_low),
-                    y: ranking.map(r => r.outlet),
+                    y: ranking.map(r => plotText(r.outlet)),
                     base: ranking.map(r => r.ci_low),
                     type: 'bar',
                     orientation: 'h',
@@ -1273,14 +1289,15 @@
                 const dotColors = ranking.map(r => leanColorMap[r.lean] || '#222');
                 const dotTrace = {
                     x: ranking.map(r => r.mean_distance),
-                    y: ranking.map(r => r.outlet),
+                    y: ranking.map(r => plotText(r.outlet)),
                     type: 'scatter',
                     mode: 'markers',
                     marker: {size: 12, color: dotColors},
-                    hovertemplate: '<b>%{y}</b><br>Mean: %{x:.3f}<br>CI: [%{customdata[0]}–%{customdata[1]}]' +
-                        '<br>Articles: %{customdata[2]}<br>Lean: %{customdata[3]}<extra></extra>',
+                    hovertemplate: '<b>%{y}</b><br>Mean: %{x:.3f}<br>CI: %{customdata[0]}' +
+                        '<br>Articles: %{customdata[1]}<br>Lean: %{customdata[2]}<extra></extra>',
                     customdata: ranking.map(r => [
-                        r.ci_low.toFixed(3), r.ci_high.toFixed(3), r.n_articles, r.lean || 'unmapped'
+                        r.n_articles > 1 ? `[${r.ci_low.toFixed(3)}–${r.ci_high.toFixed(3)}]` : 'none (one headline)',
+                        r.n_articles, r.lean || 'unmapped'
                     ]),
                     showlegend: false
                 };
@@ -1395,6 +1412,9 @@
                             }
                         }
 
+                        const share = cat => (byCategory[cat] || {}).weighted_share || 0;
+                        setText('panel-left-of-center-text', Math.round((share('left') + share('lean-left')) * 100));
+
                         // Center of gravity marker
                         const meanOrdinal = panelSpectrum.mean_ordinal || 0;  // -2 to +2, negative is left
                         const cogPct = ((meanOrdinal + 2) / 4) * 100;  // map to 0-100%
@@ -1413,18 +1433,29 @@
                         const centerGroup = groups['center'];
                         const rightGroup = groups['right'];
                         let proseText = '';
-                        if (leftGroup && centerGroup && rightGroup) {
-                            const overlaps = (a, b) => a.ci_low <= b.ci_high && b.ci_low <= a.ci_high;
-                            const allOverlap = overlaps(leftGroup, centerGroup) && overlaps(centerGroup, rightGroup) && overlaps(leftGroup, rightGroup);
-                            const maxGap = Math.max(
-                                Math.abs(leftGroup.mean_distance - centerGroup.mean_distance),
-                                Math.abs(centerGroup.mean_distance - rightGroup.mean_distance),
-                                Math.abs(leftGroup.mean_distance - rightGroup.mean_distance)
-                            );
-                            const comparison = allOverlap
-                                ? `All three confidence intervals overlap: the three blocs' mean distance from consensus is statistically indistinguishable at this corpus size (largest gap ${maxGap.toFixed(3)}).`
-                                : `The three blocs' mean distance from consensus differs by up to ${maxGap.toFixed(3)} on a 0-1 scale (left ${leftGroup.mean_distance.toFixed(3)}, center ${centerGroup.mean_distance.toFixed(3)}, right ${rightGroup.mean_distance.toFixed(3)}): detectable at this sample size (95% confidence intervals do not overlap), but too small to use as a practical lean signal.`;
-                            proseText = `<strong>Chart interpretation:</strong> ${comparison} Distance measures wording similarity, not accuracy or political stance. Whether the consensus wording itself leans is a separate question, addressed with a bias-corrected estimate in the next section.`;
+                        if ([leftGroup, centerGroup, rightGroup].every(g => g && g.n_articles > 0)) {
+                            const camps = [['left', leftGroup], ['center', centerGroup], ['right', rightGroup]];
+                            const pairs = [[0, 1], [1, 2], [0, 2]].map(([i, j]) => ({
+                                label: `${camps[i][0]} and ${camps[j][0]}`,
+                                gap: Math.abs(camps[i][1].mean_distance - camps[j][1].mean_distance),
+                                overlap: camps[i][1].ci_low <= camps[j][1].ci_high && camps[j][1].ci_low <= camps[i][1].ci_high
+                            }));
+                            const maxGap = Math.max(...pairs.map(p => p.gap));
+                            const means = camps.map(([, g]) => g.mean_distance.toFixed(3));
+                            setText('panel-gap-text', maxGap.toFixed(3));
+                            setText('panel-means-text', means.join(' vs. '));
+
+                            // Pair by pair: with three camps, some intervals can
+                            // overlap while others do not.
+                            const apart = pairs.filter(p => !p.overlap).map(p => p.label);
+                            const tied = pairs.filter(p => p.overlap).map(p => p.label);
+                            const verdict = apart.length === 0
+                                ? 'All three 95% confidence intervals overlap: no gap is detectable at this corpus size.'
+                                : tied.length === 0
+                                    ? 'No two 95% confidence intervals overlap: every gap is detectable at this corpus size.'
+                                    : `The 95% confidence intervals do not overlap for ${apart.join(', or ')}; they do overlap for ${tied.join(', and ')}.`;
+                            setText('panel-gap-verdict', verdict);
+                            proseText = `<strong>Chart interpretation:</strong> The three blocs' mean distance from consensus differs by up to ${maxGap.toFixed(3)} on a 0-1 scale (left ${means[0]}, center ${means[1]}, right ${means[2]}). ${verdict} Any gap this size is too small to use as a practical lean signal. Distance measures wording similarity, not accuracy or political stance. Whether the consensus wording itself leans is a separate question, addressed with a bias-corrected estimate in the next section.`;
                         }
                         proseDiv.innerHTML = proseText;
                     }
@@ -1464,6 +1495,8 @@
                 // whatever the next refresh produces instead of going stale silently.
                 const straddlesMidpoint = ciLow <= 0.5 && ciHigh >= 0.5;
                 const leansLeft = ciHigh < 0.5;
+                setText('direction-title', 'With Every Camp Weighted Equally, Consensus Wording Sits '
+                    + (straddlesMidpoint ? 'Near the Midpoint' : leansLeft ? 'Left of the Midpoint' : 'Right of the Midpoint'));
                 if (straddlesMidpoint) {
                     setText('direction-verdict',
                         'That interval spans the 0.5 midpoint, so the corrected consensus wording is not '
@@ -1480,8 +1513,7 @@
                     const bound = leansLeft ? 'upper' : 'lower';
                     setText('direction-verdict',
                         `That interval sits entirely ${leansLeft ? 'below' : 'above'} the 0.5 midpoint: a small `
-                        + `${side} tilt remains after the correction, far smaller than the raw, uncorrected `
-                        + 'estimate below.');
+                        + `${side} tilt remains after the correction.`);
                     setText('direction-tldr-verdict',
                         `A small further-${leansLeft ? 'left' : 'right'} tilt survives the correction.`);
                     setText('direction-caveat-verdict',
@@ -1549,9 +1581,9 @@
                     hovertemplate: '<b>%{customdata[0]}</b><br>' +
                         'Position: %{x:.3f}<br>' +
                         'Separation: %{customdata[1]:.3f}<br>' +
-                        'L: %{customdata[2]} vs R: %{customdata[3]}<extra></extra>',
+                        'Headlines L: %{customdata[2]} vs R: %{customdata[3]}<extra></extra>',
                     customdata: perEvent.map(e => [
-                        e.consensus_headline,
+                        plotText(plainText(e.consensus_headline)),
                         e.separation || 0,
                         e.n_left || 0,
                         e.n_right || 0
@@ -1604,7 +1636,9 @@
                             y0: -0.15,
                             y1: 0.15,
                             fillcolor: '#e8e8e8',
-                            line: {width: 0}
+                            line: {width: 0},
+                            // Shapes cover the traces by default, mean dot included.
+                            layer: 'below'
                         },
                         // Midpoint dashed line
                         {
@@ -1613,7 +1647,8 @@
                             x1: 0.5,
                             y0: -0.3,
                             y1: 0.3,
-                            line: {color: '#ddd', width: 2, dash: 'dash'}
+                            line: {color: '#ddd', width: 2, dash: 'dash'},
+                            layer: 'below'
                         }
                     ],
                     annotations: [
@@ -1630,7 +1665,7 @@
 
                 // Add extremes annotations if data allows
                 if (leftmost && leftmost.consensus_headline) {
-                    const headline = leftmost.consensus_headline.substring(0, 50);
+                    const headline = plotText(plainText(leftmost.consensus_headline).substring(0, 50));
                     leanAxisLayout.annotations.push({
                         x: leftmost.position,
                         y: 0.5,
@@ -1645,7 +1680,7 @@
                     });
                 }
                 if (rightmost && rightmost.consensus_headline && rightmost.position !== leftmost.position) {
-                    const headline = rightmost.consensus_headline.substring(0, 50);
+                    const headline = plotText(plainText(rightmost.consensus_headline).substring(0, 50));
                     leanAxisLayout.annotations.push({
                         x: rightmost.position,
                         y: 0.5,
@@ -1726,10 +1761,10 @@
                             x: weeks.map(w => w.week),
                             y: weeks.map(w => w.mean_distance),
                             mode: 'lines+markers',
-                            name: outlet,
+                            name: plotText(outlet),
                             line: {color: weeklyColors[i % weeklyColors.length], width: 2},
                             marker: {size: 5},
-                            hovertemplate: '<b>' + outlet + '</b><br>%{x}<br>Mean: %{y:.3f}<extra></extra>',
+                            hovertemplate: '<b>' + plotText(outlet) + '</b><br>%{x}<br>Mean: %{y:.3f}<extra></extra>',
                             showlegend: true
                         };
                         weeklyTraces.push(trace);
@@ -1740,7 +1775,9 @@
                     // final value and make overlapping labels illegible.
                     const weeklyLayout = {
                         title: '',
-                        xaxis: {title: 'Week', zeroline: false, gridcolor: '#f0f0f0'},
+                        // Without an explicit order, weeks missing from the first
+                        // outlet's line are put after its last one.
+                        xaxis: {title: 'Week', zeroline: false, gridcolor: '#f0f0f0', categoryorder: 'category ascending'},
                         yaxis: {title: 'Mean Distance', zeroline: false, gridcolor: '#f0f0f0'},
                         plot_bgcolor: '#fff',
                         paper_bgcolor: '#fff',
@@ -1776,7 +1813,7 @@
                         if (!event || !event.members) continue;
 
                         const card = document.createElement('div');
-                        const outletCount = (event.members || []).length;
+                        const shownCount = (event.members || []).length;
                         const distances = (event.members || []).map(m => m.distance);
                         const avgDist = distances.reduce((a, b) => a + b, 0) / distances.length;
 
@@ -1785,9 +1822,12 @@
                         const headline = document.createElement('div');
                         headline.className = 'card-headline-row';
                         headline.innerHTML = `
-                            <div class="card-kicker">STAPLED HEADLINE · ${outletCount} OUTLETS</div>
-                            <p class="card-consensus-headline">${event.consensus_headline || '(consensus headline)'}</p>
+                            <div class="card-kicker">STAPLED HEADLINE · ${event.n_outlets} OUTLETS, ${shownCount} SHOWN</div>
                         `;
+                        const consensusLine = document.createElement('p');
+                        consensusLine.className = 'card-consensus-headline';
+                        consensusLine.textContent = plainText(event.consensus_headline) || '(consensus headline)';
+                        headline.appendChild(consensusLine);
                         card.appendChild(headline);
 
                         const membersDiv = document.createElement('div');
@@ -1801,7 +1841,7 @@
 
                             const outlet = document.createElement('div');
                             outlet.className = 'member-outlet';
-                            outlet.innerHTML = member.outlet || '';
+                            outlet.textContent = member.outlet || '';
 
                             // Add lean chip if lean5 is present
                             if (member.lean5) {
@@ -1829,7 +1869,7 @@
                                 span.className = 'token';
 
                                 const weight = token.weight || 0;
-                                const alignment = token.alignment || 0.5;
+                                const alignment = token.alignment ?? 0.5;
                                 const effect = (alignment - 0.5) * 2;
                                 const effectClamped = Math.max(-1, Math.min(1, effect));
                                 const intensity = Math.min(1, weight * 12);
@@ -1889,6 +1929,25 @@
         function renderValidation(usData) {
             try {
                 const validation = usData.validation || {};
+
+                // Heading and TL;DR state the recorded verdicts, never a fixed one.
+                const gates = [validation.v1_planted, validation.v2_split_half];
+                if (gates[0] && gates[1]) {
+                    const [v1, v2] = gates;
+                    const passed = gates.filter(g => g.gate_pass).length;
+                    setText('validation-title', [
+                        'Neither Validation Gate Passes',
+                        'One of Two Validation Gates Passes',
+                        'Both Validation Gates Pass'
+                    ][passed] + ': Planted Baseline and Split-Half Stability');
+                    setText('validation-v1-verdict', v1.gate_pass
+                        ? 'V1 (planted baseline) passes: the algorithm separates copiers from noise.'
+                        : 'V1 (planted baseline) fails: the algorithm does not separate copiers from noise.');
+                    setText('validation-v2-verdict',
+                        `V2 (split-half stability) ${v2.gate_pass ? 'passes' : 'fails'}: Spearman ρ is `
+                        + `${v2.rho.toFixed(3)} across ${v2.n_outlets} outlets; the gate needs 0.6 across at least 9.`);
+                }
+
                 const validationCardsDiv = document.getElementById('validation-cards');
                 if (validationCardsDiv) {
                     validationCardsDiv.innerHTML = '';
@@ -1939,7 +1998,7 @@
                             <div style="margin-top: 15px;">
                                 <span class="validation-pill ${v2.gate_pass ? 'pill-pass' : 'pill-fail'}">${v2.gate_pass ? '✓ Pass' : '✗ Fail'}</span>
                             </div>
-                            ${v2.rho < 0.6 ? '<div class="validation-note">Stability below target: corpus too young or insufficient week coverage.</div>' : ''}
+                            ${!v2.gate_pass ? '<div class="validation-note">Stories are split at random into two halves. How outlets rank in one half does not predict their rank in the other well enough. Only outlets with at least 10 headlines in both halves are compared.</div>' : ''}
                         `;
                         validationCardsDiv.appendChild(card);
                     }
@@ -1954,17 +2013,21 @@
                 const regional = usData.regional_impact || {};
                 if (!regional.n_total) return;
 
-                const meanDriftRated = regional.mean_drift_rated || 0.4658;
-                const meanDriftUnrated = regional.mean_drift_unrated || 0.2905;
+                const meanDriftRated = regional.mean_drift_rated;
+                const meanDriftUnrated = regional.mean_drift_unrated;
+                if (meanDriftRated == null || meanDriftUnrated == null) return;
+                setText('regional-title', `Unrated Outlets Write ${Math.round(regional.pct_unrated)}% of Analyzed Headlines and Sit `
+                    + `${meanDriftUnrated < meanDriftRated ? 'Closer to' : 'Farther from'} Consensus Than Rated Nationals`);
 
                 // Two-bar Plotly chart
                 const barTrace = {
-                    x: ['AllSides-rated\nnationals', 'Unrated regional\nchains'],
+                    x: ['AllSides-rated\nnationals', 'Unrated\noutlets'],
                     y: [meanDriftRated, meanDriftUnrated],
                     type: 'bar',
                     marker: {color: ['#008fd5', '#8b8b8b']},
                     text: [meanDriftRated.toFixed(3), meanDriftUnrated.toFixed(3)],
                     textposition: 'outside',
+                    cliponaxis: false,
                     hovertemplate: '%{x}<br>Mean drift: %{y:.3f}<extra></extra>',
                     showlegend: false
                 };
@@ -1985,7 +2048,7 @@
                 // Stat line
                 const statDiv = document.getElementById('regional-impact-stat');
                 if (statDiv) {
-                    const statHTML = `${regional.n_unrated} of ${regional.n_total} analyzed headlines (${regional.pct_unrated.toFixed(1)}%) originate from ${regional.n_unrated_outlets} outlets AllSides does not rate; these outlets are the majority contributor in ${regional.events_unrated_majority} of ${regional.events_total} stories.`;
+                    const statHTML = `${regional.n_unrated} of ${regional.n_total} analyzed headlines (${regional.pct_unrated.toFixed(1)}%) originate from ${regional.n_unrated_outlets} outlets without a rating in our AllSides table; these outlets are the majority contributor in ${regional.events_unrated_majority} of ${regional.events_total} stories.`;
                     statDiv.innerHTML = statHTML;
                 }
                 setText('regional-unrated-count', regional.n_unrated_outlets);

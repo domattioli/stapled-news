@@ -4,7 +4,10 @@ import json
 import tempfile
 from pathlib import Path
 
+from matplotlib.figure import Figure
+
 from stapled.db import connect, insert_and_get_id
+from stapled.gates import corroboration_label
 from stapled.viz.charts import render_all
 
 
@@ -67,3 +70,42 @@ def test_render_charts_creates_files():
             assert filepath.exists(), f"Chart {filename} not created"
             # Verify filename includes run_id prefix
             assert f"run_{run_id}_" in filename, f"Chart {filename} missing run_id prefix"
+
+
+def test_captions_match_what_the_charts_plot(tmp_path, monkeypatch):
+    """The pie caption states the rule corroboration_label applies (two outlets
+    are enough), and the scatter caption reads the axes it is printed under."""
+    conn = connect(str(tmp_path / "captions.db"))
+    event_id = insert_and_get_id(conn, "INSERT INTO event (label) VALUES ('e')", ())
+    run_id = insert_and_get_id(
+        conn,
+        "INSERT INTO inference_run (created_at, claim_set_hash, status, iterations, log_likelihood, config_json) "
+        "VALUES ('2024-01-01', 'h', 'converged', 1, -1.0, '{}')",
+        (),
+    )
+    for name in ("a.example", "b.example"):
+        oid = insert_and_get_id(conn, "INSERT INTO outlet (name) VALUES (?)", (name,))
+        aid = insert_and_get_id(
+            conn, "INSERT INTO article (outlet_id, url, title, ingest_status) VALUES (?, ?, 't', 'ok')", (oid, name)
+        )
+        conn.execute("INSERT INTO claim (article_id, event_id, action, certainty) VALUES (?, ?, 'x', 0.9)", (aid, event_id))
+        conn.execute(
+            "INSERT INTO run_outlet_result (run_id, outlet_id, est_reliability, est_bias, est_calibration) "
+            "VALUES (?, ?, 0.8, 0.1, 1.0)", (run_id, oid),
+        )
+    label = corroboration_label(conn, event_id)
+    conn.execute(
+        "INSERT INTO run_event_result (run_id, event_id, inferred_state, confidence, corroboration, weighting_json) "
+        "VALUES (?, ?, 1, 0.9, ?, '[]')", (run_id, event_id, label),
+    )
+    captions = []
+    monkeypatch.setattr(Figure, "text", lambda self, x, y, s, **kw: captions.append(s))
+
+    render_all(conn, run_id, str(tmp_path / "out"))
+
+    assert label == "triangulated"
+    pie = next(c for c in captions if "Triangulated" in c)
+    assert "2+ outlets" in pie
+    assert "3+" not in pie
+    scatter = next(c for c in captions if "Further right" in c)
+    assert "bottom-left" not in scatter

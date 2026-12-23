@@ -114,7 +114,7 @@ Two gates, enforced in code, never bypassed by documentation:
 stapled synth generate --config FILE --seed N   # generate synthetic corpus
 stapled synth validate --corpus ID              # chi-squared, vocab, bias checks
 stapled infer --synthetic --corpus ID           # EM (gated on corpus PASSED)
-stapled infer --real --event-ids 1,2,3          # real-data EM (gated on recovery PASS)
+stapled infer --real                            # real-data EM on every event (gated on recovery PASS)
 stapled score --run ID                          # score run vs. seeded ground truth
 stapled export --run ID --out docs/             # static HTML + JSON
 stapled status                                  # database state + gate status

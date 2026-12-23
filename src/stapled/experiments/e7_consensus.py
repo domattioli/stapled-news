@@ -2,8 +2,9 @@
 
 import json
 import os
-import shutil
+import sqlite3
 import tempfile
+from collections import Counter
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -19,7 +20,9 @@ from stapled.analyze.consensus_distance import (
     aggregate_outlets,
     compute_distances,
     consensus_lean_axis,
+    consensus_weights,
     lean_breakdown,
+    normalize_headline,
     panel_composition,
     panel_spectrum,
     regional_impact,
@@ -30,6 +33,19 @@ from stapled.analyze.consensus_distance import (
 )
 from stapled.db import connect
 from stapled.infer.online_em import OnlineEM
+
+
+def _copy_db(src: str, dst: str) -> None:
+    """Copy a database as its readers see it. Databases here run in WAL mode, so
+    recent commits can live in "<src>-wal" only; copying the main file loses them."""
+    if not os.path.exists(src):
+        raise FileNotFoundError(src)
+    source, target = sqlite3.connect(src), sqlite3.connect(dst)
+    try:
+        source.backup(target)
+    finally:
+        source.close()
+        target.close()
 
 
 def run(config: dict, seed: int, out_dir: str) -> dict:
@@ -59,7 +75,7 @@ def run(config: dict, seed: int, out_dir: str) -> dict:
         temp_db_path = tmp.name
 
     try:
-        shutil.copy(db_path, temp_db_path)
+        _copy_db(db_path, temp_db_path)
         conn = connect(temp_db_path)
 
         # Clean suffstats/state to start fresh
@@ -117,7 +133,7 @@ def run(config: dict, seed: int, out_dir: str) -> dict:
 
         # Validation gates
         v1_validation = validate_planted(data_dict)
-        v2_validation = validate_split_half(conn, article_rows, seed=seed)
+        v2_validation = validate_split_half(article_rows, seed=seed)
 
         # Write outputs
         out_path = Path(out_dir)
@@ -189,7 +205,7 @@ def run(config: dict, seed: int, out_dir: str) -> dict:
         consensus_bundle = {
             "generated_at": datetime.now(UTC).replace(tzinfo=None).isoformat(),
             "corpus": {
-                "repo": "defgsus/frontpage-archive-2026",
+                "repo": _corpus_source(conn),
                 "since": since,
                 "until": until,
                 "n_events": len(event_rows),
@@ -273,6 +289,16 @@ def run(config: dict, seed: int, out_dir: str) -> dict:
             os.remove(temp_db_path)
         except OSError:
             pass
+
+
+def _corpus_source(conn) -> str:
+    """Where the analyzed headlines come from, read from the loader's own mark:
+    load-us-headlines files every article under section "us"."""
+    is_us = conn.execute("SELECT 1 FROM fp_article_meta WHERE section = 'us' LIMIT 1").fetchone()
+    if is_us:
+        return "domattioli/stapled-news corpus/us (GDELT, RSS, Google News)"
+    has_frontpages = conn.execute("SELECT 1 FROM fp_article_meta LIMIT 1").fetchone()
+    return "defgsus/frontpage-archive-2026" if has_frontpages else "unknown"
 
 
 def _create_chart(outlet_metrics: list, out_path: Path) -> Path:
@@ -411,14 +437,19 @@ def _build_events_detail(article_rows, top_events, max_events=12):
             continue
         # One row per outlet: keep that outlet's closest-to-consensus headline.
         best = {}
-        for m in members:
+        for i, m in enumerate(members):
             cur = best.get(m["outlet"])
             if cur is None or m["distance"] < cur["distance"]:
-                best[m["outlet"]] = m
-        members = sorted(best.values(), key=lambda m: m["distance"])
-        members = _curate_members(members)
+                best[m["outlet"]] = {**m, "row": i}
+        shown = _curate_members(sorted(best.values(), key=lambda m: m["distance"]))
+        # Attribute the few headlines shown against the centroid of the whole
+        # event, the one their printed distance was measured from.
         titles = [m["title"] for m in members]
-        impacts = token_impacts(titles)
+        impacts = token_impacts(
+            titles,
+            weights=consensus_weights([m["outlet"] for m in members], titles),
+            rows=[m["row"] for m in shown],
+        )
         detail.append({
             "event_id": e["event_id"],
             "consensus_headline": e["consensus_headline"],
@@ -430,7 +461,7 @@ def _build_events_detail(article_rows, top_events, max_events=12):
                     "lean5": PANEL_LEAN5.get(m["outlet"]),
                     "tokens": toks,
                 }
-                for m, toks in zip(members, impacts)
+                for m, toks in zip(shown, impacts)
             ],
         })
     return detail
@@ -439,15 +470,22 @@ def _build_events_detail(article_rows, top_events, max_events=12):
 def _syndication_stats(article_rows):
     """How much of the analyzed corpus is verbatim-syndicated wire copy that the
     consensus centroid now collapses to one effective vote."""
-    import re as _re
     groups = {}
     for r in article_rows:
-        key = (r["event_id"], _re.sub(r"\\s+", " ", (r["title"] or "").strip().lower()))
-        groups.setdefault(key, []).append(r["outlet"])
+        key = (r["event_id"], normalize_headline(r["title"]))
+        groups.setdefault(key, []).append(r)
     total = len(article_rows)
     collapsed = sum(len(v) - 1 for v in groups.values() if len(v) > 1)
+    # Publish the headline as most copies printed it, not the lowercased key.
     top = sorted(
-        ({"headline": k[1], "outlets": len(set(v))} for k, v in groups.items() if len(set(v)) > 1),
+        (
+            {
+                "headline": Counter(r["title"] for r in v).most_common(1)[0][0],
+                "outlets": len({r["outlet"] for r in v}),
+            }
+            for v in groups.values()
+            if len({r["outlet"] for r in v}) > 1
+        ),
         key=lambda x: -x["outlets"],
     )[:6]
     return {

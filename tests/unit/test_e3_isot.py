@@ -240,3 +240,15 @@ def test_real_rank_computation():
     ]
     rank3 = e3_isot._compute_real_rank(results3)
     assert rank3 == 3
+
+
+def test_inversion_flag_follows_the_ranking_not_the_mean_level():
+    """Published E3 numbers: mean reliability 0.65, reuters last of 7, AUC 0."""
+    fakes = [{"is_real": False, "reliability": r} for r in (0.70, 0.69, 0.68, 0.67, 0.66, 0.65)]
+    inverted = e3_isot._compute_metrics([*fakes, {"is_real": True, "reliability": 0.50}], [])
+    assert (inverted["auc_dedup_on"], inverted["real_rank_dedup_on"]) == (0.0, 7)
+    assert inverted["inversion_flag"] is True
+    correct = e3_isot._compute_metrics(
+        [{"is_real": False, "reliability": 0.2}, {"is_real": True, "reliability": 0.4}], []
+    )
+    assert correct["inversion_flag"] is False

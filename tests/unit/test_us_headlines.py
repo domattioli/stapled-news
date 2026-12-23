@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from stapled.db import connect
+from stapled.ingest.dedup import dedup_articles
 from stapled.ingest.us_headlines import load_us_headlines
 
 
@@ -159,3 +160,59 @@ def test_url_platform_skip(tmp_db, tmp_csv_dir):
     # Verify no youtube outlet
     cursor = tmp_db.execute("SELECT COUNT(*) FROM outlet WHERE name LIKE '%youtube%'")
     assert cursor.fetchone()[0] == 0
+
+
+def _load_titles(conn, tmp_path, titles):
+    path = tmp_path / "titles.csv"
+    with open(path, "w", newline="", encoding="utf-8") as f:
+        writer = csv.writer(f)
+        writer.writerow(["domain", "title", "url", "seendate", "source"])
+        for i, title in enumerate(titles):
+            writer.writerow(["a.com", title, f"http://a.com/{i}", "20260612T140000Z", "rss"])
+    load_us_headlines(conn, path=str(path), min_outlet_articles=1)
+    return conn.execute(
+        "SELECT a.title, a.body, c.action FROM article a JOIN claim c ON c.article_id = a.id"
+        " ORDER BY a.id"
+    ).fetchall()
+
+
+def test_feed_markup_is_not_part_of_the_headline(tmp_db, tmp_path):
+    """11% of the corpus rows hold entities, so copies of a story did not match."""
+    raw = [
+        "Trump&#8217;s budget &amp; tax plan passes the Senate",
+        "Trump\u2019s budget & tax plan passes the Senate",
+        "&lt;em&gt;Dobbs&lt;/em&gt; at  Four",
+        "Approval below &lt;40%, poll says",
+        "Unclosed &lt;img src=x onerror=alert(1) ",
+    ]
+    rows = _load_titles(tmp_db, tmp_path, raw)
+    assert [r["title"] for r in rows] == [
+        raw[1], raw[1], "Dobbs at Four", "Approval below <40%, poll says", "Unclosed",
+    ]
+    assert all(r["title"] == r["body"] for r in rows)
+    assert dedup_articles(tmp_db) == 1
+
+
+def test_negation_does_not_depend_on_the_apostrophe(tmp_db, tmp_path):
+    """Most outlets print the typographic apostrophe; it was read as an assertion."""
+    rows = _load_titles(tmp_db, tmp_path, [
+        "Senator won't seek reelection",
+        "Senator won\u2019t seek reelection",
+        "Senator won&#8217;t seek reelection",
+        "Senator won the election",
+    ])
+    assert [r["action"] for r in rows] == ["not-occurred"] * 3 + ["occurred"]
+
+
+def test_older_snapshot_does_not_move_last_seen_back(tmp_db, tmp_path):
+    def load(seendate):
+        path = tmp_path / "one.csv"
+        path.write_text(
+            f"domain,title,url,seendate,source\na.com,Senate votes,http://a.com/1,{seendate},rss\n"
+        )
+        load_us_headlines(tmp_db, path=str(path), min_outlet_articles=1)
+        return tuple(tmp_db.execute("SELECT first_seen, last_seen FROM fp_article_meta").fetchone())
+
+    load("20260612T140000Z")
+    assert load("20260614T140000Z") == ("2026-06-12T14:00:00Z", "2026-06-14T14:00:00Z")
+    assert load("20260612T140000Z") == ("2026-06-12T14:00:00Z", "2026-06-14T14:00:00Z")

@@ -5,6 +5,7 @@ from stapled.experiments.e7_consensus import (
     _curate_members,
     _curate_ranking_for_display,
     _curate_weekly_for_display,
+    _syndication_stats,
 )
 
 
@@ -113,3 +114,28 @@ def test_curate_weekly_ignores_non_famous_and_empty():
     assert "obscure-blog.example" not in curated
     assert "cnn.com" not in curated
     assert "nytimes.com" in curated
+
+
+def test_syndication_stats_group_like_the_centroid():
+    """Copies that differ only in whitespace or case are one vote in the
+    centroid, so the published syndication counts must group them too."""
+    rows = [
+        {"event_id": 1, "outlet": "a.example", "title": "Senate passes  budget\u00a0bill"},
+        {"event_id": 1, "outlet": "b.example", "title": "Senate passes budget bill"},
+        {"event_id": 1, "outlet": "c.example", "title": "senate passes budget\nbill "},
+        {"event_id": 1, "outlet": "d.example", "title": "House rejects budget bill"},
+    ]
+    stats = _syndication_stats(rows)
+    assert stats["syndicated_copies_collapsed"] == 2
+    assert [t["outlets"] for t in stats["top_syndicated"]] == [3]
+
+
+def test_syndication_stats_publish_the_headline_as_printed():
+    """The dedup key is lowercased; the published headline must not be."""
+    rows = [
+        {"event_id": 1, "outlet": "a.example", "title": "FORMER SENATE LEADER HOSPITALIZED"},
+        {"event_id": 1, "outlet": "b.example", "title": "Former Senate Leader Hospitalized"},
+        {"event_id": 1, "outlet": "c.example", "title": "Former Senate Leader Hospitalized"},
+    ]
+    top = _syndication_stats(rows)["top_syndicated"]
+    assert top == [{"headline": "Former Senate Leader Hospitalized", "outlets": 3}]

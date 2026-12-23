@@ -2,9 +2,27 @@
 
 import hashlib
 import json
+import sqlite3
 import subprocess
+from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
+
+
+def copy_db(src: str, dst: str) -> None:
+    """Copy a SQLite database as a reader sees it at one moment.
+
+    Commits that are not checkpointed yet exist only in "<src>-wal". Copying files loses
+    them, or mixes two states when a checkpoint runs between the copies. The source is
+    opened read-only, because closing a writable connection checkpoints and so changes
+    the input file.
+    """
+    source_path = Path(src).resolve(strict=True)  # FileNotFoundError instead of a new, empty database
+    with (
+        closing(sqlite3.connect(f"{source_path.as_uri()}?mode=ro", uri=True)) as source,
+        closing(sqlite3.connect(dst)) as target,
+    ):
+        source.backup(target)
 
 
 def run_experiment(
@@ -27,9 +45,8 @@ def run_experiment(
     out_path = Path(out_dir)
     out_path.mkdir(parents=True, exist_ok=True)
 
-    # Run the experiment function
-    result = fn(config, seed, out_dir)
-
+    # Provenance is read before the run: the run writes into out_dir, and "results" is tracked,
+    # so afterwards the tree is always dirty.
     # Git provenance: repo root resolved from this file, not a hardcoded path
     git_sha = "unknown"
     git_dirty = None
@@ -65,6 +82,9 @@ def run_experiment(
             for chunk in iter(lambda: f.read(1 << 20), b""):
                 h.update(chunk)
         db_sha256 = h.hexdigest()
+
+    # Run the experiment function
+    result = fn(config, seed, out_dir)
 
     # Compute config hash
     config_json = json.dumps(config, sort_keys=True)

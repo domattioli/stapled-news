@@ -126,7 +126,7 @@ def _render_reliability_bias_scatter(
     ax.axhline(y=0, color='k', linestyle='--', alpha=0.3)
     ax.axvline(x=0.5, color='k', linestyle='--', alpha=0.3)
 
-    fig.text(0.1, 0.01, "Outlets near top-right show high consensus-agreement with cross-outlet consensus; bottom-left diverge most", fontsize=9, color='#555555', style='italic')
+    fig.text(0.1, 0.01, "Further right = closer to cross-outlet consensus; up = leans toward 'happened', down = toward 'did not happen'", fontsize=9, color='#555555', style='italic')
     filename = f"run_{run_id}_reliability_bias_scatter.png"
     filepath = assets_dir / filename
     fig.savefig(filepath, dpi=100, bbox_inches='tight')
@@ -292,7 +292,7 @@ def _render_corroboration_pie(
     ax.pie(sizes, labels=labels, autopct='%1.1f%%', startangle=90)
     ax.set_title("Event Corroboration")
 
-    fig.text(0.1, 0.01, "Triangulated = 3+ outlets agree; uncorroborated = single-source claim", fontsize=9, color='#555555', style='italic')
+    fig.text(0.1, 0.01, "Triangulated = 2+ outlets, counting syndicated copies once; uncorroborated = everything else", fontsize=9, color='#555555', style='italic')
     filename = f"run_{run_id}_corroboration_pie.png"
     filepath = assets_dir / filename
     fig.savefig(filepath, dpi=100, bbox_inches='tight')

@@ -16,6 +16,24 @@ from stapled.experiments import (
 )
 from stapled.experiments.runner import run_experiment
 
+# Input database of each experiment that reads one; e1 and e2 generate their own.
+DEFAULT_DB = {
+    "e3": "stream.db",
+    "e3b": "fnn.db",
+    "e4": "fnn.db",
+    "e4_uci": "uci.db",
+    "e5": "uci.db",
+    "e6": "stream.db",
+    "e7": "fp.db",
+}
+# More outer seeds give no independent replicates here.
+SINGLE_RUN = {
+    "e1": "it averages over seeds seed..seed+29 itself, so outer runs would share them",
+    "e2": "it averages over seeds seed..seed+9 itself, so outer runs would share them",
+    "e3": "it does not use the seed, so all runs would be equal",
+    "e5": "it does not use the seed, so all runs would be equal",
+}
+
 
 def main(argv=None):
     """Main CLI entry point."""
@@ -32,12 +50,16 @@ def main(argv=None):
     parser.add_argument(
         "--db-path",
         default=None,
-        help="Input DB for e3, e3b, e4, e4_uci (e4_uci default: uci.db)",
+        help="Input DB (defaults: " + ", ".join(f"{e} {db}" for e, db in DEFAULT_DB.items()) + ")",
     )
 
     args = parser.parse_args(argv)
     if args.n_seeds < 1:
         parser.error("--n-seeds must be >= 1")
+    if args.n_seeds > 1 and args.experiment in SINGLE_RUN:
+        parser.error(f"--n-seeds > 1 is not valid for {args.experiment}: {SINGLE_RUN[args.experiment]}")
+    if args.db_path and args.experiment not in DEFAULT_DB:
+        parser.error(f"--db-path is not valid for {args.experiment}: it generates its own data")
 
     # Map experiment names to modules and functions
     experiment_map = {
@@ -62,7 +84,7 @@ def main(argv=None):
     # Build config
     if args.experiment == "e4_uci":
         config = {
-            "db_path": args.db_path or "uci.db",
+            "db_path": args.db_path or DEFAULT_DB["e4_uci"],
             "min_outlets": 2,
             "batch_size": 32,
             "min_articles_per_outlet": 5,
@@ -72,8 +94,9 @@ def main(argv=None):
         config = {
             "quick": args.quick,
         }
-        if args.db_path and args.experiment in ("e3", "e3b", "e4"):
-            config["db_path"] = args.db_path
+        if args.experiment in DEFAULT_DB:
+            # Explicit, so that the manifest records the hash of the database that was read.
+            config["db_path"] = args.db_path or DEFAULT_DB[args.experiment]
 
     for seed in range(args.seed, args.seed + args.n_seeds):
         out_dir = args.out_dir if args.n_seeds == 1 else str(Path(args.out_dir) / f"seed_{seed}")

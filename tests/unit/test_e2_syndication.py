@@ -3,6 +3,8 @@
 import json
 import tempfile
 
+import pytest
+
 from stapled.db import connect
 from stapled.experiments import e2_syndication
 from stapled.experiments.runner import run_experiment
@@ -219,3 +221,38 @@ def test_compute_rho_empty_planted():
     assert -1 <= rho <= 1
     # In this case, the ordering is preserved, so rho should be high
     assert rho > 0.5
+
+
+def test_distortion_is_negative_when_syndication_hurts_without_dedup():
+    results = [
+        {"mode": "exact", "multiplicity": m, "dedup": dedup, "rho": rho}
+        for m, dedup, rho in ((1, True, 0.8), (1, False, 0.8), (20, True, 0.8), (20, False, -0.9))
+    ]
+    assert e2_syndication._compute_metrics(results)["distortion_at_max_m"] == pytest.approx(-1.7)
+
+
+def test_each_inner_seed_builds_its_own_world_and_syndicates_the_worst_outlet(monkeypatch):
+    synth_config = {
+        "outlets": [
+            {"name": "outlet-a", "reliability": 0.9, "bias": 0.0, "calibration": 1.0},
+            {"name": "outlet-b", "reliability": 0.2, "bias": 0.0, "calibration": 1.0},
+            {"name": "outlet-c", "reliability": 0.7, "bias": 0.0, "calibration": 1.0},
+        ],
+        "n_events": 4,
+        "articles_per_event_per_outlet": 1,
+    }
+    seeds, wire_names = [], []
+
+    def record_seed(conn, config, seed):
+        seeds.append(seed)
+        return generate(conn, config, seed=seed)
+
+    def record_wire(conn, wire_outlet_id, *args):
+        wire_names.append(conn.execute("SELECT name FROM outlet WHERE id = ?", (wire_outlet_id,)).fetchone()[0])
+
+    monkeypatch.setattr(e2_syndication, "generate", record_seed)
+    monkeypatch.setattr(e2_syndication, "_inject_syndication", record_wire)
+    for seed_idx in range(3):
+        e2_syndication._run_seed(seed_idx, 42, synth_config, 2, "exact")
+    assert seeds == [42, 43, 44]
+    assert wire_names == ["outlet-b"] * 3

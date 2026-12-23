@@ -29,7 +29,8 @@ class FrozenPanel:
 def balanced_support(
     counts: dict[str, tuple[int, int] | None], weights: dict[str, float]
 ) -> PanelSupport:
-    observed = {key: value for key, value in counts.items() if key in weights and value is not None}
+    # A stratum without an eligible group (n = 0) carries no information: missing mass, like None.
+    observed = {key: value for key, value in counts.items() if key in weights and value is not None and value[1] > 0}
     represented = sum(weights[key] for key in observed)
     if represented == 0:
         return PanelSupport(None, 0.0, (0.0, 1.0), 0.0)

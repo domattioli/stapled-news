@@ -2,7 +2,7 @@
 
 from collections import defaultdict
 
-_OBSERVED = {"support", "contradiction", "eligible_omission"}
+_OBSERVED = {"support", "explicit_contradiction", "eligible_omission"}
 
 
 def fit_categorical(observations, anchors: dict[int, bool] | None = None) -> dict:

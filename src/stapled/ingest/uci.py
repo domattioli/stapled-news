@@ -63,9 +63,6 @@ def load_uci(
         fieldnames=UCI_FIELDNAMES,
         quoting=False,
     ):
-        if limit and rows_processed >= limit:
-            break
-
         for row in batch_rows:
             if limit and rows_processed >= limit:
                 break
@@ -185,6 +182,11 @@ def load_uci(
             rows_processed += 1
 
         conn.commit()
+
+        # Leave before the generator moves the cursor past this batch: the next
+        # run reads its remaining rows, and the unique key skips stored ones.
+        if limit and rows_processed >= limit:
+            break
 
     return counts
 

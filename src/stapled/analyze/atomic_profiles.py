@@ -2,6 +2,9 @@
 
 from dataclasses import dataclass
 
+# classify_scu writes "shared core"; leave_family_reference writes "shared".
+_SHARED = {"shared core", "shared"}
+
 
 @dataclass(frozen=True)
 class OutletEventProfile:
@@ -27,7 +30,7 @@ def outlet_profile(outlet: str, reporting_family: str, observations: dict[str, s
             states[scu_id] = "conflict"
         elif observation == "eligible_omission":
             states[scu_id] = "omission"
-        elif observation == "support" and classifications.get(scu_id) == "shared core":
+        elif observation == "support" and classifications.get(scu_id) in _SHARED:
             states[scu_id] = "shared"
         elif observation == "support":
             states[scu_id] = "unique"

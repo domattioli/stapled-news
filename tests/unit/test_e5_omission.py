@@ -2,6 +2,8 @@
 
 import json
 
+from matplotlib.colors import to_rgb
+
 from stapled.db import connect
 from stapled.experiments import e5_omission
 from stapled.experiments.runner import run_experiment
@@ -356,3 +358,30 @@ def test_category_majority_assignment(tmp_path):
     assert abs(cov_t - 0.0) < 1e-5, f"Expected coverage=0.0 for uci_t, got {cov_t}"
 
     conn.close()
+
+
+def test_heatmap_labels_are_readable_on_their_cells(tmp_path, monkeypatch):
+    """WCAG asks 4.5:1 for small text; "Blues" is almost white at 0 and dark at 1."""
+    rates = [0.0, 0.2, 0.45, 0.55, 0.71, 0.73, 0.8, 1.0]
+    results = [
+        {"outlet": f"o{i}", "category": category, "coverage_rate": rate}
+        for i, rate in enumerate(rates)
+        for category in e5_omission.CATEGORY_KEYS
+    ]
+    monkeypatch.setattr(e5_omission.plt, "close", lambda *args: None)
+    e5_omission._create_heatmap(results, tmp_path)
+    axes = e5_omission.plt.gcf().axes[0]
+    monkeypatch.undo()
+
+    def luminance(color):
+        channels = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in to_rgb(color)]
+        return sum(weight * c for weight, c in zip((0.2126, 0.7152, 0.0722), channels, strict=True))
+
+    image = axes.images[0]
+    assert len(axes.texts) == len(results)
+    for text in axes.texts:
+        column, row = (int(v) for v in text.get_position())
+        cell = image.cmap(image.norm(image.get_array()[row, column]))[:3]
+        low, high = sorted((luminance(cell), luminance(text.get_color())))
+        assert (high + 0.05) / (low + 0.05) >= 4.5, (text.get_text(), text.get_color())
+    e5_omission.plt.close("all")

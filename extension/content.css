@@ -1,0 +1,14 @@
+[data-stapled-hidden] {
+  display: none !important;
+}
+
+.stapled-badge {
+  display: inline-block;
+  margin-inline-start: 6px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #5b3a00;
+  color: #ffffff;
+  font: 600 12px/1.5 system-ui, sans-serif;
+  vertical-align: middle;
+}

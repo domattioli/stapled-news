@@ -181,42 +181,31 @@ def _batch_ds(events: list[dict], n_iter: int = 20) -> dict:
     result = _majority_vote(events)
     posteriors = result["posteriors"].copy()
 
-    # Collect all outlets
-    all_outlets = set()
+    # Collect every claim of each outlet: {outlet_id: [(event_id, observation), ...]}
+    claims_by_outlet = {}
     for event in events:
         for claim in event["claims"]:
-            all_outlets.add(claim["outlet_id"])
-
-    # Collect observation matrix: obs[event_id][outlet_id] = obs (or None if missing)
-    obs_matrix = {}
-    for event in events:
-        event_id = event["event_id"]
-        obs_matrix[event_id] = {}
-        for claim in event["claims"]:
-            outlet_id = claim["outlet_id"]
-            obs_matrix[event_id][outlet_id] = claim["observation"]
+            claims_by_outlet.setdefault(claim["outlet_id"], []).append(
+                (event["event_id"], claim["observation"])
+            )
 
     # Initialize outlet params (from majority vote or defaults)
-    outlet_params = {oid: {"sens": 0.5, "spec": 0.5} for oid in all_outlets}
+    outlet_params = {oid: {"sens": 0.5, "spec": 0.5} for oid in claims_by_outlet}
     for oid, params in result["outlet_params"].items():
         outlet_params[oid] = params.copy()
 
     # EM iterations
     for iteration in range(n_iter):
         # M-step: update outlet params based on current posteriors
-        for outlet_id in all_outlets:
+        for outlet_id, outlet_claims in claims_by_outlet.items():
             # Compute sufficient statistics for this outlet
             exp_tp = 0.0  # Σ w_i1 * [D_ij=1]
             exp_fn = 0.0  # Σ w_i1 * [D_ij=0]
             exp_tn = 0.0  # Σ w_i0 * [D_ij=0]
             exp_fp = 0.0  # Σ w_i0 * [D_ij=1]
 
-            for event_id, obs_for_event in obs_matrix.items():
-                if outlet_id not in obs_for_event:
-                    continue
-
+            for event_id, obs in outlet_claims:
                 posterior = posteriors[event_id]
-                obs = obs_for_event[outlet_id]
 
                 # w_i1 = posterior, w_i0 = 1 - posterior
                 w_i1 = posterior

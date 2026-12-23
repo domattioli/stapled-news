@@ -43,8 +43,10 @@ def _apply_migrations(conn: sqlite3.Connection) -> None:
         if version not in applied_versions:
             sql = migration_file.read_text()
             conn.executescript(sql)
+            # Another process may have applied it since the check above. The scripts
+            # are repeatable, so running one twice is harmless.
             conn.execute(
-                "INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)",
+                "INSERT OR IGNORE INTO schema_migrations (version, applied_at) VALUES (?, ?)",
                 (version, datetime.now(UTC).replace(tzinfo=None).isoformat()),
             )
             conn.commit()

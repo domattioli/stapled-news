@@ -1,11 +1,18 @@
 """Unit tests for experiments package."""
 
 import hashlib
+import importlib
 import json
+import shutil
+import sqlite3
+from contextlib import closing
+from pathlib import Path
 
 import pytest
 
-from stapled.experiments import e1_recovery
+from stapled.db import connect
+from stapled.experiments import __main__ as cli
+from stapled.experiments import e1_recovery, runner
 from stapled.experiments.runner import run_experiment
 
 
@@ -68,9 +75,6 @@ def test_provenance_fields(tmp_path):
 
 
 def test_main_accepts_e4_uci_and_rejects_unknown(tmp_path, monkeypatch):
-    pytest.importorskip("sklearn")  # __main__ imports e7, which needs scikit-learn
-    from stapled.experiments import __main__ as cli
-
     calls = []
 
     def fake_run_experiment(experiment_id, fn, config, seed, out_dir="results"):
@@ -201,3 +205,137 @@ articles_per_event_per_outlet: 1
     online_em_dedup_mean = metrics["mean_rho"]["online_em_dedup"]
     assert isinstance(online_em_dedup_mean, float)
     assert -1 <= online_em_dedup_mean <= 1
+
+
+@pytest.mark.parametrize("module", ["e3_isot", "e3b_fnn", "e4_external", "e5_omission", "e6_anchoring"])
+def test_experiments_read_commits_that_are_still_in_the_wal(tmp_path, monkeypatch, module):
+    """A writer holds the database open: its commits live in "<db>-wal", not in the main file."""
+    experiment = importlib.import_module(f"stapled.experiments.{module}")
+    db_path = str(tmp_path / "live.db")
+    writer = connect(db_path)
+    writer.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    writer.executemany("INSERT INTO outlet (name, is_synthetic) VALUES (?, 0)", [(f"o{i}",) for i in range(50)])
+    writer.commit()
+
+    class Stop(Exception):
+        pass
+
+    def count_outlets(path):
+        copy = connect(path)
+        n = copy.execute("SELECT COUNT(*) FROM outlet").fetchone()[0]
+        copy.close()
+        raise Stop(n)
+
+    monkeypatch.setattr(experiment, "connect", count_outlets)
+    with pytest.raises(Stop) as seen:
+        experiment.run({"db_path": db_path}, seed=1, out_dir=str(tmp_path / "out"))
+    writer.close()
+    assert seen.value.args == (50,)
+
+
+def _database_with_commits_in_the_wal(path):
+    writer = connect(str(path))
+    writer.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    writer.executemany("INSERT INTO outlet (name, is_synthetic) VALUES (?, 0)", [(f"o{i}",) for i in range(50)])
+    writer.commit()
+    return writer
+
+
+def _count_outlets(path):
+    with closing(sqlite3.connect(path)) as conn:
+        return conn.execute("SELECT COUNT(*) FROM outlet").fetchone()[0]
+
+
+def test_copy_db_survives_a_checkpoint_while_it_copies(tmp_path, monkeypatch):
+    """A file-by-file copy reads the old main file, then a log that the checkpoint has emptied."""
+    writer = _database_with_commits_in_the_wal(tmp_path / "live.db")
+    copy_file = shutil.copy
+
+    def copy_then_checkpoint(src, dst):
+        copy_file(src, dst)
+        writer.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+
+    monkeypatch.setattr(shutil, "copy", copy_then_checkpoint)
+    runner.copy_db(str(tmp_path / "live.db"), str(tmp_path / "copy.db"))
+    writer.close()
+    assert _count_outlets(tmp_path / "copy.db") == 50
+
+
+def test_copy_db_does_not_change_its_input(tmp_path):
+    """The log of a writer that was killed is read, but not folded into the input file."""
+    writer = _database_with_commits_in_the_wal(tmp_path / "live.db")
+    killed = tmp_path / "killed #1.db"
+    for suffix in ("", "-wal"):
+        shutil.copy(tmp_path / f"live.db{suffix}", f"{killed}{suffix}")
+    writer.close()
+    before = [Path(f"{killed}{suffix}").read_bytes() for suffix in ("", "-wal")]
+    runner.copy_db(str(killed), str(tmp_path / "copy.db"))
+    assert _count_outlets(tmp_path / "copy.db") == 50
+    assert [Path(f"{killed}{suffix}").read_bytes() for suffix in ("", "-wal")] == before
+
+
+def test_copy_db_reports_a_missing_input(tmp_path):
+    with pytest.raises(FileNotFoundError):
+        runner.copy_db(str(tmp_path / "missing.db"), str(tmp_path / "copy.db"))
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_provenance_describes_the_state_before_the_run(tmp_path, monkeypatch):
+    """The run writes tracked result files; that must not mark the code as dirty."""
+    out_dir = tmp_path / "results"
+    db_file = tmp_path / "in.db"
+    db_file.write_bytes(b"before")
+
+    def fake_git(cmd, **kwargs):
+        if cmd[1] == "status":
+            return b"?? results/table.csv\n" if (out_dir / "table.csv").exists() else b""
+        return b"abc123\n"
+
+    def experiment(config, seed, out):
+        (out_dir / "table.csv").write_text("x")
+        db_file.write_bytes(b"after")
+        return {"outputs": [], "metrics": {}}
+
+    monkeypatch.setattr(runner.subprocess, "check_output", fake_git)
+    entry = run_experiment("t", experiment, {"db_path": str(db_file)}, seed=1, out_dir=str(out_dir))
+    assert entry["git_dirty"] is False
+    assert entry["db_sha256"] == hashlib.sha256(b"before").hexdigest()
+
+
+@pytest.fixture
+def cli_calls(monkeypatch):
+    """Replace run_experiment in the CLI and record (experiment, config, seed)."""
+    calls = []
+
+    def fake_run_experiment(experiment_id, fn, config, seed, out_dir="results"):
+        calls.append((experiment_id, config, seed))
+        return {"seed": seed, "outputs": [], "git_sha": "abcdef012345", "config_hash": "0" * 64, "metrics": {}}
+
+    monkeypatch.setattr(cli, "run_experiment", fake_run_experiment)
+    return calls
+
+
+@pytest.mark.parametrize(
+    ("experiment", "default_db"),
+    [("e3", "stream.db"), ("e3b", "fnn.db"), ("e4", "fnn.db"), ("e5", "uci.db"), ("e6", "stream.db"), ("e7", "fp.db")],
+)
+def test_cli_passes_the_database_to_every_experiment_that_reads_one(cli_calls, experiment, default_db):
+    cli.main([experiment, "--db-path", "my.db"])
+    cli.main([experiment])
+    assert [config["db_path"] for _, config, _ in cli_calls] == ["my.db", default_db]
+
+
+@pytest.mark.parametrize("args", [["e1", "--db-path", "my.db"], ["e2", "--db-path", "my.db"]])
+def test_cli_refuses_a_database_that_would_be_ignored(cli_calls, args):
+    with pytest.raises(SystemExit):
+        cli.main(args)
+    assert cli_calls == []
+
+
+@pytest.mark.parametrize("experiment", ["e1", "e2", "e3", "e5"])
+def test_cli_refuses_outer_seeds_that_are_not_independent_replicates(cli_calls, experiment):
+    with pytest.raises(SystemExit):
+        cli.main([experiment, "--n-seeds", "2"])
+    assert cli_calls == []
+    cli.main([experiment, "--seed", "7"])
+    assert [seed for _, _, seed in cli_calls] == [7]

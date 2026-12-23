@@ -1,5 +1,6 @@
 """Closed, deterministic aspect assignment for headline analysis."""
 
+import re
 from dataclasses import dataclass
 
 
@@ -25,7 +26,7 @@ _RULES = {
 
 
 def assign_aspect(headline: str) -> AspectAssignment:
-    words = set(headline.lower().replace(".", "").split())
+    words = set(re.findall(r"[a-z0-9]+(?:['\u2019-][a-z0-9]+)*", headline.lower().replace(".", "")))
     matches = [aspect for aspect, triggers in _RULES.items() if words.intersection(triggers)]
     if len(matches) == 1:
         return AspectAssignment(matches[0], f"keyword:{matches[0]}")

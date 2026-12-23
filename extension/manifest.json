@@ -1,0 +1,16 @@
+{
+  "manifest_version": 3,
+  "name": "Stapled headline check for Google News",
+  "version": "0.1.0",
+  "description": "Marks or hides Google News headlines whose wording looks like clickbait or opinion. Runs locally.",
+  "permissions": ["storage"],
+  "content_scripts": [
+    {
+      "matches": ["https://news.google.com/*"],
+      "js": ["detector.js", "content.js"],
+      "css": ["content.css"],
+      "run_at": "document_idle"
+    }
+  ],
+  "options_ui": { "page": "options.html", "open_in_tab": false }
+}

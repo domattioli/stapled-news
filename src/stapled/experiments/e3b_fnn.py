@@ -6,7 +6,6 @@ Metrics: Spearman rho(reliability, 1-label_fake_share), AUC separating mostly-re
 """
 
 import os
-import shutil
 import tempfile
 from pathlib import Path
 
@@ -19,6 +18,7 @@ from scipy.stats import spearmanr
 
 from stapled.db import connect
 from stapled.experiments.e4_external import hard_claim_counts
+from stapled.experiments.runner import copy_db
 from stapled.infer.online_em import OnlineEM
 
 
@@ -49,7 +49,7 @@ def run(config: dict, seed: int, out_dir: str) -> dict:
         temp_db_path = tmp.name
 
     try:
-        shutil.copy(db_path, temp_db_path)
+        copy_db(db_path, temp_db_path)
         conn = connect(temp_db_path)
 
         # Clean suffstats/state to start fresh
@@ -237,7 +237,8 @@ def _compute_auc(mostly_real, mostly_fake):
     Returns:
         float in [0, 1]
     """
-    # Fraction of (real, fake) pairs where real > fake
+    # Fraction of (real, fake) pairs where real > fake; a tie counts one half, so that
+    # equal scores give 0.5 (no information) and not 0 (perfect inversion).
     n_pairs = len(mostly_real) * len(mostly_fake)
     if n_pairs == 0:
         return 0.5
@@ -247,6 +248,8 @@ def _compute_auc(mostly_real, mostly_fake):
         for f_rel in mostly_fake:
             if r_rel > f_rel:
                 n_correct += 1
+            elif r_rel == f_rel:
+                n_correct += 0.5
 
     return float(n_correct) / n_pairs
 

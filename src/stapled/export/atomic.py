@@ -20,6 +20,7 @@ def build_export(analysis: dict, events: list[dict]) -> dict:
         "events": sorted(normalized_events, key=lambda event: str(event.get("event_id", ""))),
     }
     hashes = output["analysis"].setdefault("hashes", {})
+    hashes.pop("artifact_digests", None)  # the digest covers the payload without itself
     hashes["artifact_digests"] = {"atomic_consensus.json": semantic_hash(output)}
     return output
 
@@ -64,7 +65,7 @@ def _validate_evidence(evidence: dict, event_id: str | int) -> None:
     if missing:
         raise ValueError(f"evidence missing required fields: {sorted(missing)}")
     start, end = evidence["span"]
-    if evidence["span_convention"] != "utf8-codepoint-halfopen" or start < 0 or end < start:
+    if evidence["span_convention"] != "utf8-codepoint-halfopen" or not 0 <= start < end <= len(evidence["headline"]):
         raise ValueError("invalid exact evidence span")
     if evidence["scope"].get("event_id") != event_id:
         raise ValueError("evidence event scope differs from event")
