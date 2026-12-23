@@ -399,19 +399,22 @@ class OnlineEM:
                 p_s1 = posteriors[event_id][1]
                 batch_ll += w * np.log(p_s0 * p_obs_s0 + p_s1 * p_obs_s1 + 1e-10)
 
+        batch_stats["posteriors"] = posteriors
         return {
             "posteriors": posteriors,
             "batch_stats": batch_stats,
             "batch_ll": float(batch_ll),
         }
 
-    def accumulate(self, batch_stats: dict, t: int) -> None:
+    def accumulate(self, batch_stats: dict, t: int, posteriors: dict | None = None) -> None:
         """
         Accumulate batch statistics with Robbins-Monro step size.
 
         Args:
             batch_stats: {outlet_id → {exp_tp, exp_fp, exp_tn, exp_fn, n_obs}}
             t: Batch index (0-indexed)
+            posteriors: {event_id → [P(s=0), P(s=1)]} of the batch, for the class
+                prior pi. Defaults to the ones e_step_batch put in batch_stats.
         """
         # Robbins-Monro: γ_t = (t+2)**-0.6
         gamma = (t + 2.0) ** (-0.6)
@@ -468,8 +471,13 @@ class OnlineEM:
 
         self._m_step(gamma)
 
-        # Update prior
-        self.pi = np.clip(self.pi, 0.01, 0.99)
+        # Update prior: same step size, towards the share of state-1 events in the batch
+        if posteriors is None:
+            posteriors = batch_stats.get("posteriors")
+        if posteriors:
+            share = np.mean([p[1] for p in posteriors.values()])
+            self.pi = (1 - gamma) * self.pi + gamma * share
+        self.pi = float(np.clip(self.pi, 0.01, 0.99))
 
         # Persist state
         self.ll_trace.append(batch_stats.get("ll", 0.0))

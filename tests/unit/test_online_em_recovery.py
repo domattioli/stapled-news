@@ -87,3 +87,51 @@ def test_m_step_never_reaches_zero_or_one():
     _train(em, events, batch_size=4)
     for value in [*em.sens.values(), *em.spec.values()]:
         assert 0.01 <= value <= 0.99
+
+
+def test_class_prior_follows_the_stream():
+    """85% of the planted events are in state 1; pi started at 0.5 and stayed there."""
+    accuracy_param = np.full(10, 0.8)
+    estimates = []
+    for seed in range(10):
+        conn, outlet_ids, event_ids, _ = _planted_stream(
+            seed, accuracy_param, accuracy_param, pi=0.85
+        )
+        em = OnlineEM(outlet_ids, conn=conn)
+        _train(em, event_ids, batch_size=8)
+        estimates.append(em.pi)
+        stored = conn.execute("SELECT prior_pi FROM em_state WHERE id = 1").fetchone()[0]
+        assert stored == em.pi
+        conn.close()
+    assert abs(np.mean(estimates) - 0.85) < 0.06, estimates
+
+
+def test_class_prior_is_the_same_with_and_without_the_posteriors_argument():
+    conn, outlet_ids, event_ids, _ = _planted_stream(3, np.full(5, 0.8), np.full(5, 0.8), n_events=20)
+    pis = []
+    for pass_them in (True, False):
+        for table in ("em_suffstats", "em_state", "reliability_snapshot"):
+            conn.execute(f"DELETE FROM {table}")
+        em = OnlineEM(outlet_ids, conn=conn)
+        result = em.e_step_batch(event_ids)
+        if pass_them:
+            em.accumulate(result["batch_stats"], 0)
+        else:
+            em.accumulate(result["batch_stats"], 0)
+        pis.append(em.pi)
+    assert pis[0] == pis[1] != 0.5
+
+
+def test_tiny_batches_do_not_swap_the_two_states():
+    """One event per batch: the first updates of pi and sens/spec see a single event."""
+    accuracies = []
+    for seed in range(12):
+        rng = np.random.default_rng(1000 + seed)
+        sens, spec = rng.uniform(0.55, 0.95, 10), rng.uniform(0.55, 0.95, 10)
+        conn, outlet_ids, event_ids, states = _planted_stream(seed, sens, spec)
+        em = OnlineEM(outlet_ids, conn=conn)
+        p1 = _train(em, event_ids, batch_size=1)
+        accuracies.append(np.mean((p1[200:] > 0.5) == states[200:]))
+        conn.close()
+    # Without smoothing in the M-step the worst stream labels 33% of events correctly.
+    assert min(accuracies) > 0.7, accuracies
