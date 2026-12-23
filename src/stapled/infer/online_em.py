@@ -288,17 +288,13 @@ class OnlineEM:
                 cert = claim.get("certainty", 0.5)
                 w = claim.get("weight", 1.0)
 
+                batch_stats[outlet_id]["n_obs"] += cert * w
                 if obs == 1:
                     batch_stats[outlet_id]["exp_tp"] += p_s1 * cert * w
-                    batch_stats[outlet_id]["n_obs"] += p_s1 * cert * w
+                    batch_stats[outlet_id]["exp_fp"] += p_s0 * cert * w
                 else:
                     batch_stats[outlet_id]["exp_fn"] += p_s1 * cert * w
-                    batch_stats[outlet_id]["n_obs"] += p_s1 * cert * w
-
-                if obs == 0:
                     batch_stats[outlet_id]["exp_tn"] += p_s0 * cert * w
-                else:
-                    batch_stats[outlet_id]["exp_fp"] += p_s0 * cert * w
 
         batch_stats["posteriors"] = posteriors
         batch_stats["ll"] = batch_ll

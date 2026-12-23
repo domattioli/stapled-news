@@ -197,3 +197,14 @@ def test_batch_log_likelihood_sums_out_the_latent_state():
     em.accumulate(result["batch_stats"], 0)
     trace = conn.execute("SELECT ll_trace_json FROM em_state WHERE id = 1").fetchone()[0]
     assert json.loads(trace) == [result["batch_ll"]]
+
+
+def test_n_obs_counts_claims_about_events_that_did_not_happen():
+    """n_obs is the certainty-weighted claim count, whatever state the event is in."""
+    conn = connect(":memory:")
+    outlet_ids = _add_outlets(conn, 3)
+    events = [_add_event(conn, outlet_ids, [0, 0, 0], certainty=0.8) for _ in range(5)]
+    conn.commit()
+    stats = OnlineEM(outlet_ids, conn=conn).e_step_batch(events)["batch_stats"]
+    for o in outlet_ids:
+        assert stats[o]["n_obs"] == pytest.approx(5 * 0.8)
