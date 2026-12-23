@@ -4,7 +4,11 @@ import sqlite3
 
 import pytest
 
+from stapled.align import embed_align
 from stapled.align.embed_align import _extract_entities, _normalize_claim_text, realign_all
+from stapled.infer.em import run_em
+from stapled.infer.model import RunConfig
+from stapled.synth.generator import generate
 
 
 @pytest.fixture
@@ -363,6 +367,120 @@ def test_max_block_size_still_merges_via_rare_word_fallback(test_db):
     events = cursor.fetchall()
     assert len(events) == 1, "Claims sharing distinctive vocabulary should still merge"
     assert stats["claims_total"] == 8
+
+
+SYNTH_CONFIG = {
+    "outlets": [
+        {"name": f"synth-{i}", "reliability": 0.8, "bias": 0.0, "calibration": 1.0}
+        for i in range(3)
+    ],
+    "n_events": 4,
+}
+
+
+def _setup_same_story(conn, n_outlets=3):
+    """One story, same headline, one article per outlet."""
+    claim = {
+        "actor": "Senate",
+        "action": "passes",
+        "object": "budget bill",
+        "title": "Senate passes budget bill",
+    }
+    return _setup_test_data(
+        conn, [{"name": f"real_{i}", "claims": [claim]} for i in range(n_outlets)]
+    )
+
+
+def _event_ids(conn, claim_ids):
+    marks = ",".join("?" * len(claim_ids))
+    return [
+        row[0]
+        for row in conn.execute(
+            f"SELECT event_id FROM claim WHERE id IN ({marks}) ORDER BY id", claim_ids
+        )
+    ]
+
+
+def test_realign_leaves_synthetic_corpus_untouched(test_db):
+    """Seeded events keep their truth and their claims, and never mix with real claims."""
+    corpus_id = generate(test_db, SYNTH_CONFIG, seed=1)
+    query = """
+        SELECT c.id, e.id, e.corpus_id, e.true_state
+        FROM claim c JOIN article a ON a.id = c.article_id JOIN event e ON e.id = c.event_id
+        WHERE a.corpus_id = ? ORDER BY c.id
+    """
+    before = [tuple(row) for row in test_db.execute(query, (corpus_id,))]
+    assert len(before) == 12
+    _outlets, claim_ids = _setup_same_story(test_db)
+
+    stats = realign_all(test_db)
+
+    assert [tuple(row) for row in test_db.execute(query, (corpus_id,))] == before
+    assert stats["claims_total"] == len(claim_ids)
+    assert stats["multi_outlet_events"] == 1
+    real_events = set(_event_ids(test_db, claim_ids))
+    assert len(real_events) == 1
+    assert real_events.isdisjoint(event_id for _claim, event_id, _corpus, _state in before)
+
+
+def test_realign_works_after_inference_and_keeps_run_events(test_db):
+    """run_event_result references events by foreign key; a rerun must not fail or lose them."""
+    _outlets, claim_ids = _setup_same_story(test_db)
+    realign_all(test_db)
+    run_id = run_em(test_db, None, RunConfig(max_iter=10, restarts=1), is_real=True)
+    old_event = _event_ids(test_db, claim_ids)[0]
+    test_db.execute("INSERT INTO event (label) VALUES ('stale')")
+    test_db.commit()
+
+    realign_all(test_db)
+
+    new_events = set(_event_ids(test_db, claim_ids))
+    assert len(new_events) == 1
+    assert old_event not in new_events
+    run_events = test_db.execute(
+        "SELECT e.id FROM run_event_result r JOIN event e ON e.id = r.event_id WHERE r.run_id = ?",
+        (run_id,),
+    ).fetchall()
+    assert [row[0] for row in run_events] == [old_event]
+    assert not test_db.execute("SELECT 1 FROM event WHERE label = 'stale'").fetchone()
+
+
+@pytest.mark.parametrize(
+    ("table", "insert"),
+    [
+        ("anchor", "INSERT INTO anchor (event_id, true_state, source) VALUES (?, 1, 'test')"),
+        ("uci_story", "INSERT INTO uci_story (story_id, event_id) VALUES ('s1', ?)"),
+    ],
+)
+def test_realign_refuses_to_detach_event_references(test_db, table, insert):
+    """Anchors and UCI stories identify events by id, so realign says no before changing anything."""
+    _outlets, claim_ids = _setup_same_story(test_db)
+    realign_all(test_db)
+    before = _event_ids(test_db, claim_ids)
+    test_db.execute(insert, (before[0],))
+    test_db.commit()
+
+    with pytest.raises(ValueError, match=table):
+        realign_all(test_db)
+
+    assert _event_ids(test_db, claim_ids) == before
+
+
+def test_realign_failure_keeps_previous_alignment(test_db, monkeypatch):
+    """A crash while events are rebuilt must not leave every claim unaligned."""
+    _outlets, claim_ids = _setup_same_story(test_db)
+    realign_all(test_db)
+    before = _event_ids(test_db, claim_ids)
+
+    def boom(*_args):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(embed_align, "_get_cluster_label", boom)
+    with pytest.raises(RuntimeError, match="boom"):
+        realign_all(test_db)
+    test_db.commit()
+
+    assert _event_ids(test_db, claim_ids) == before
 
 
 if __name__ == "__main__":
