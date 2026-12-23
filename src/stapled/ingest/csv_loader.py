@@ -215,10 +215,13 @@ def _parse_date(date_str: str) -> str | None:
 
 
 def _strip_reuters_dateline(text: str) -> str:
-    """Strip leading 'CITY[, STATE]* (Reuters) - ' from article text."""
-    # Pattern: WORD[, WORD]* (Reuters) - rest
-    pattern = r"^[A-Z][A-Z\s,]*\(Reuters\)\s*-\s*"
-    return re.sub(pattern, "", text, count=1)
+    """Strip leading 'CITY[/CITY][, State] (Reuters) - ' from article text."""
+    match = re.match(r"([^(\n]{0,80})\(Reuters\)\s*[-\u2013\u2014]\s*", text)
+    if not match:
+        return text
+    city = match.group(1).split(",")[0].strip()
+    # Only the city is always in capitals: "WEST PALM BEACH, Fla. (Reuters) -"
+    return text[match.end():] if not city or city.isupper() else text
 
 
 def _normalize_subject(subject: str) -> str:
