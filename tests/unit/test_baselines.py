@@ -170,6 +170,36 @@ class TestBatchDS:
         ), f"Batch DS accuracy {accuracy:.2f} should be >= 0.8, recovered states don't match planted"
 
 
+    def test_batch_ds_counts_every_claim_of_an_outlet(self):
+        """
+        Two claims per outlet and event. The M-step used only the last one, so turning
+        the claim order round changed the estimates.
+        """
+        rng = np.random.default_rng(0)
+        accuracy = {1: 0.9, 2: 0.9, 3: 0.6}
+        events = []
+        for event_id in range(300):
+            state = int(rng.random() < 0.5)
+            events.append({
+                "event_id": event_id,
+                "claims": [
+                    {
+                        "outlet_id": o,
+                        "observation": state if rng.random() < p else 1 - state,
+                        "certainty": 1.0,
+                    }
+                    for o, p in accuracy.items()
+                    for _ in range(2)
+                ],
+            })
+        turned = [{**event, "claims": event["claims"][::-1]} for event in events]
+
+        params = run_baseline("batch_ds", events)["outlet_params"]
+        params_turned = run_baseline("batch_ds", turned)["outlet_params"]
+        for o in accuracy:
+            assert params[o] == pytest.approx(params_turned[o], abs=1e-9)
+
+
 class TestUnknownBaseline:
     """Test error handling for unknown baseline names."""
 
