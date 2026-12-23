@@ -111,3 +111,33 @@ def test_corpus_gate_names_the_command_to_run(db):
     _, output = _run("infer", "--synthetic", "--corpus", "7", "--db", db)
 
     assert "stapled synth validate --corpus 7" in output["errors"][0]
+
+
+def test_infer_refuses_event_ids(db):
+    """Ignoring the option would report a result for all events as one for the selected events."""
+    conn = connect(db)
+    conn.execute("INSERT INTO corpus (id, seed, params_json) VALUES (1, 1, '{}')")
+    conn.execute("INSERT INTO inference_run (id, corpus_id, status) VALUES (1, 1, 'converged')")
+    conn.execute("INSERT INTO recovery_report (run_id, corpus_id, verdict) VALUES (1, 1, 'PASS')")
+    conn.execute("INSERT INTO event (id, label) VALUES (1, 'a'), (2, 'b')")
+    for outlet in (1, 2):
+        conn.execute("INSERT INTO outlet (id, name) VALUES (?, ?)", (outlet, f"outlet-{outlet}"))
+        for event in (1, 2):
+            article = 10 * outlet + event
+            conn.execute(
+                "INSERT INTO article (id, outlet_id, url, title) VALUES (?, ?, ?, 't')",
+                (article, outlet, f"u{article}"),
+            )
+            conn.execute(
+                "INSERT INTO claim (article_id, event_id, action, certainty) VALUES (?, ?, 'occurred', 0.9)",
+                (article, event),
+            )
+    conn.commit()
+
+    exit_code, output = _run("infer", "--real", "--event-ids", "1", "--db", db)
+
+    assert exit_code == 1
+    assert "--event-ids" in output["errors"][0]
+    assert conn.execute("SELECT COUNT(*) FROM inference_run").fetchone()[0] == 1
+    # The same command without the option works.
+    assert _run("infer", "--real", "--db", db)[0] == 0

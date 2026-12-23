@@ -639,7 +639,7 @@ def infer(
     synthetic: bool = typer.Option(False, "--synthetic", help="Synthetic corpus mode"),
     real: bool = typer.Option(False, "--real", help="Real-data mode"),
     corpus: int | None = typer.Option(None, help="Corpus ID (synthetic mode)"),
-    event_ids: str | None = typer.Option(None, help="Event IDs (real mode)"),
+    event_ids: str | None = typer.Option(None, help="Not supported yet; refused if given"),
     db: str = typer.Option("./stapled.db", help="Path to database"),
     json_output: bool = typer.Option(False, "--json", help="JSON output"),
 ):
@@ -650,6 +650,8 @@ def infer(
             raise ValueError("Must specify --synthetic or --real")
         if synthetic and real:
             raise ValueError("Cannot specify both --synthetic and --real")
+        if event_ids is not None:
+            raise ValueError("--event-ids is not supported yet: inference always uses every event")
 
         conn = connect(db)
 
