@@ -488,3 +488,61 @@ def test_hard_claim_counts(tmp_path):
     counts = e4_external.hard_claim_counts(conn, 2)
     conn.close()
     assert sorted(counts.values()) == [1, 3, 3, 3]
+
+
+def test_each_bootstrap_interval_belongs_to_its_own_rating():
+    """Reliability rises with the fact rating and falls with bias distance: opposite intervals."""
+    outlets = [
+        {"reliability": 0.1 * i, "fact_ordinal": i // 4, "bias_distance": 3 - i // 3} for i in range(12)
+    ]
+    metrics = e4_external._compute_metrics(outlets, n_events_used=1, seed=3)
+    assert metrics["spearman_fact"] > 0.9
+    assert metrics["spearman_bias_abs"] < -0.9
+    assert 0 < metrics["spearman_fact_ci_lower"] <= metrics["spearman_fact_ci_upper"] <= 1
+    assert -1 <= metrics["spearman_bias_abs_ci_lower"] <= metrics["spearman_bias_abs_ci_upper"] < 0
+
+
+def test_e4_min_articles_filter_is_separate_from_min_obs(tmp_path):
+    db_path = tmp_path / "min_articles.db"
+    _build_min_obs_db(db_path)
+    config = {"db_path": str(db_path), "min_obs": 1, "min_articles_per_outlet": 2}
+    joined = [
+        e4_external.run({**config, **change}, seed=1, out_dir=str(tmp_path / "out"))["metrics"]["n_outlets_joined"]
+        for change in ({}, {"min_articles_per_outlet": 1})
+    ]
+    assert joined == [3, 4]
+
+
+def test_e4_event_order_follows_the_seed(tmp_path, monkeypatch):
+    """Online EM depends on batch order; the seeds are replicates only if the order changes."""
+    db_path = tmp_path / "order.db"
+    conn = connect(str(db_path))
+    outlets = [conn.execute("INSERT INTO outlet (name, is_synthetic) VALUES (?, 0)", (n,)).lastrowid for n in "ab"]
+    for event_id in range(1, 21):
+        conn.execute("INSERT INTO event (id) VALUES (?)", (event_id,))
+        for outlet_id in outlets:
+            article_id = conn.execute(
+                "INSERT INTO article (outlet_id, url, title, body, published_at, ingest_status) "
+                "VALUES (?, ?, 't', 'b', '2024-01-01', 'ok')",
+                (outlet_id, f"{outlet_id}-{event_id}"),
+            ).lastrowid
+            conn.execute(
+                "INSERT INTO claim (article_id, event_id, action, certainty) VALUES (?, ?, 'occurred', 0.9)",
+                (article_id, event_id),
+            )
+    conn.commit()
+    conn.close()
+
+    orders = []
+
+    class RecordingEM(e4_external.OnlineEM):
+        def e_step_batch(self, event_ids, *args, **kwargs):
+            orders[-1].extend(event_ids)
+            return super().e_step_batch(event_ids, *args, **kwargs)
+
+    monkeypatch.setattr(e4_external, "OnlineEM", RecordingEM)
+    for seed in (1, 1, 2):
+        orders.append([])
+        e4_external.run({"db_path": str(db_path), "batch_size": 4}, seed=seed, out_dir=str(tmp_path / "out"))
+    assert orders[0] == orders[1] != orders[2]
+    assert [sorted(order) for order in orders] == [list(range(1, 21))] * 3
