@@ -661,10 +661,7 @@ def infer(
             run_id = run_em(conn, corpus, config, is_real=False)
         else:
             # Real mode requires recovery gate
-            try:
-                assert_recovery_passed(conn)
-            except GateError as e:
-                _handle_gate_error(e, out, "infer --real")
+            assert_recovery_passed(conn)
             config = RunConfig()
             run_id = run_em(conn, None, config, is_real=True)
 
@@ -708,6 +705,8 @@ def score(
 
     except typer.Exit:
         raise
+    except GateError as e:
+        _handle_gate_error(e, out, "score")
     except Exception as e:  # noqa: BLE001 - CLI boundary: report any failure and exit non-zero
         out.add_error(str(e))
         out.output("score", exit_code=1)

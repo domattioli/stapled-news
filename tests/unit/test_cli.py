@@ -76,3 +76,38 @@ def test_train_stream_batch_larger_than_sqlite_variable_limit(db, stream, monkey
 
     assert exit_code == 0, output["errors"]
     assert connect(db).execute("SELECT COUNT(DISTINCT article_id) FROM claim").fetchone()[0] == 30
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ("infer", "--real"),
+        ("infer", "--synthetic", "--corpus", "1"),
+        ("score", "--run", "1"),
+        ("export", "--run", "1", "--out", "unused"),
+    ],
+    ids=["infer-real", "infer-synthetic", "score", "export"],
+)
+def test_blocked_gate_reports_once_with_exit_code_2(db, tmp_path, monkeypatch, args):
+    monkeypatch.chdir(tmp_path)
+    conn = connect(db)
+    conn.execute("INSERT INTO corpus (id, seed, params_json) VALUES (1, 1, '{}')")
+    conn.execute("INSERT INTO inference_run (id, corpus_id, status) VALUES (1, 1, 'failed')")
+    conn.commit()
+
+    exit_code, output = _run(*args, "--db", db)
+
+    assert exit_code == 2
+    assert output["exit_code"] == 2
+    assert output["ok"] is False
+    assert len(output["errors"]) == 1
+
+
+def test_corpus_gate_names_the_command_to_run(db):
+    conn = connect(db)
+    conn.execute("INSERT INTO corpus (id, seed, params_json) VALUES (7, 1, '{}')")
+    conn.commit()
+
+    _, output = _run("infer", "--synthetic", "--corpus", "7", "--db", db)
+
+    assert "stapled synth validate --corpus 7" in output["errors"][0]

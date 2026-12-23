@@ -20,7 +20,7 @@ def assert_corpus_passed(conn: sqlite3.Connection, corpus_id: int) -> None:
     if status != "PASSED":
         raise GateError(
             f"Corpus {corpus_id} validation status is '{status}', not 'PASSED'. "
-            "Run 'stapled synth validate --corpus {corpus_id}' first."
+            f"Run 'stapled synth validate --corpus {corpus_id}' first."
         )
 
 
