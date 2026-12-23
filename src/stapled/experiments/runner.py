@@ -39,9 +39,8 @@ def run_experiment(
     out_path = Path(out_dir)
     out_path.mkdir(parents=True, exist_ok=True)
 
-    # Run the experiment function
-    result = fn(config, seed, out_dir)
-
+    # Provenance is read before the run: the run writes into out_dir, and "results" is tracked,
+    # so afterwards the tree is always dirty.
     # Git provenance: repo root resolved from this file, not a hardcoded path
     git_sha = "unknown"
     git_dirty = None
@@ -77,6 +76,9 @@ def run_experiment(
             for chunk in iter(lambda: f.read(1 << 20), b""):
                 h.update(chunk)
         db_sha256 = h.hexdigest()
+
+    # Run the experiment function
+    result = fn(config, seed, out_dir)
 
     # Compute config hash
     config_json = json.dumps(config, sort_keys=True)

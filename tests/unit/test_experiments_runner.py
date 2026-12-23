@@ -7,7 +7,7 @@ import json
 import pytest
 
 from stapled.db import connect
-from stapled.experiments import e1_recovery
+from stapled.experiments import e1_recovery, runner
 from stapled.experiments.runner import run_experiment
 
 
@@ -229,3 +229,25 @@ def test_experiments_read_commits_that_are_still_in_the_wal(tmp_path, monkeypatc
         experiment.run({"db_path": db_path}, seed=1, out_dir=str(tmp_path / "out"))
     writer.close()
     assert seen.value.args == (50,)
+
+
+def test_provenance_describes_the_state_before_the_run(tmp_path, monkeypatch):
+    """The run writes tracked result files; that must not mark the code as dirty."""
+    out_dir = tmp_path / "results"
+    db_file = tmp_path / "in.db"
+    db_file.write_bytes(b"before")
+
+    def fake_git(cmd, **kwargs):
+        if cmd[1] == "status":
+            return b"?? results/table.csv\n" if (out_dir / "table.csv").exists() else b""
+        return b"abc123\n"
+
+    def experiment(config, seed, out):
+        (out_dir / "table.csv").write_text("x")
+        db_file.write_bytes(b"after")
+        return {"outputs": [], "metrics": {}}
+
+    monkeypatch.setattr(runner.subprocess, "check_output", fake_git)
+    entry = run_experiment("t", experiment, {"db_path": str(db_file)}, seed=1, out_dir=str(out_dir))
+    assert entry["git_dirty"] is False
+    assert entry["db_sha256"] == hashlib.sha256(b"before").hexdigest()
