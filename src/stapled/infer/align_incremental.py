@@ -49,10 +49,10 @@ def align_incremental(
         SELECT c.id, c.actor, c.action, c.object, a.title, a.outlet_id
         FROM claim c
         JOIN article a ON c.article_id = a.id
-        WHERE c.id IN ({}) AND c.event_id IS NULL
+        WHERE c.id IN (SELECT value FROM json_each(?)) AND c.event_id IS NULL
         ORDER BY c.id
-        """.format(",".join("?" * len(claim_ids))),
-        claim_ids,
+        """,
+        (json.dumps(claim_ids),),
     )
     claim_rows = cursor.fetchall()
 
@@ -144,10 +144,9 @@ def align_incremental(
 
     # Count newly created events (those not previously in database)
     if assigned_event_ids:
-        placeholders = ",".join("?" * len(assigned_event_ids))
         cursor = conn.execute(
-            f"SELECT COUNT(*) FROM event WHERE id IN ({placeholders}) AND id > 0",
-            list(assigned_event_ids),
+            "SELECT COUNT(*) FROM event WHERE id IN (SELECT value FROM json_each(?)) AND id > 0",
+            (json.dumps(list(assigned_event_ids)),),
         )
         events_created = cursor.fetchone()[0]
 
