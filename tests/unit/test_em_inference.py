@@ -245,3 +245,25 @@ def test_real_claims_are_read_as_online_em_reads_them():
         _, p1, _ = _run(conn, restarts=1)
         assert (p1[event_id[0]] > 0.5) == bool(state), action
         conn.close()
+
+
+def test_sensitivity_and_specificity_are_not_confused():
+    """
+    Four outlets report nearly every true event but also many false ones (sens 0.95,
+    spec 0.6), four are the other way round. est_bias is sens - spec.
+    """
+    planted = np.array([0.35] * 4 + [-0.35] * 4)
+    errors = []
+    for seed in range(10):
+        rng = np.random.default_rng(seed)
+        events = []
+        for _ in range(400):
+            state = rng.random() < 0.5
+            p_report = np.where(planted > 0, 0.95, 0.6) if state else np.where(planted > 0, 0.4, 0.05)
+            events.append([(j, int(rng.random() < p_report[j]), 1.0) for j in range(8)])
+        conn, outlet_id, _ = _database(events)
+        _, _, outlets = _run(conn, restarts=1)
+        errors.append(np.array([outlets[outlet_id[j]][1] for j in range(8)]) - planted)
+        conn.close()
+    assert np.abs(np.mean(errors, axis=0)).max() < 0.05, np.mean(errors, axis=0)
+    assert np.abs(errors).max() < 0.3
