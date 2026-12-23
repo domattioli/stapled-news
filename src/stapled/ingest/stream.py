@@ -42,188 +42,238 @@ def iter_remote_lines(
     row = cursor.fetchone()
 
     if row:
-        cursor_id, byte_offset, _etag, rows_ingested, done = row
+        cursor_id, byte_offset, etag, rows_ingested, done = row
         if done:
             return  # Already fully ingested
     else:
         cursor_id = _init_cursor(conn, url)
         byte_offset = 0
+        etag = None
         rows_ingested = 0
 
     headers = fieldnames if fieldnames else None
 
     # On resume (byte_offset > 0), fetch header from byte 0 to initialize headers
     if byte_offset > 0 and fieldnames is None:
-        try:
-            header_req = urllib.request.Request(url)
-            header_req.add_header("Range", "bytes=0-4095")
-            with urllib.request.urlopen(header_req) as header_response:
-                header_chunk = header_response.read().decode("utf-8", errors="replace")
-                # Extract first line as header
-                header_line = header_chunk.split("\n")[0]
-                if header_line:
+        headers = _fetch_header(url, delimiter)
+
+    response, start = _open_at(url, byte_offset, etag)
+    if response is None:
+        _mark_done(conn, cursor_id)
+        return
+    if start != byte_offset:
+        # The file changed since the last run, so the offset means nothing in the
+        # new version. Rows of the old version stay in the consumer's tables;
+        # rows in both versions are yielded again and must be keyed by URL.
+        byte_offset = 0
+        rows_ingested = 0
+        headers = fieldnames if fieldnames else None
+        _update_cursor(conn, cursor_id, 0, None, 0)
+    elif byte_offset > 0 and headers is None:
+        response.close()
+        raise RuntimeError(f"cannot resume {url} at byte {byte_offset}: no header at byte 0")
+
+    with response:
+        # Get etag from headers
+        new_etag = response.headers.get("ETag")
+        total_size = _total_size(response.headers, byte_offset)
+
+        # Read response in chunks, using quote-aware record splitting
+        buffer = ""
+        batch_rows = []
+        batch_byte_count = 0
+        consumed_bytes = 0  # Track exact file bytes consumed from all complete records
+        malformed_count = 0
+        total_records = 0
+
+        for chunk in iter(lambda: response.read(8192), b""):
+            # Latin-1 maps each byte to one character: a chunk may end inside
+            # a UTF-8 character, and len() keeps counting bytes of the file.
+            buffer += chunk.decode("latin-1")
+
+            # Split records: quoted (RFC 4180) or plain newline split
+            if quoting:
+                records = _split_quoted_records(buffer)
+            else:
+                records = _split_plain_records(buffer)
+            buffer = records[-1]  # Last element is incomplete record
+            complete_records = records[:-1]
+
+            for raw_record in complete_records:
+                record_bytes = len(raw_record) + 1  # +1 for newline
+                record_text = _decode_record(raw_record)
+
+                # At offset==0, first record is header (only if fieldnames not provided)
+                if byte_offset == 0 and consumed_bytes == 0 and fieldnames is None:
                     try:
-                        reader = csv.reader(io.StringIO(header_line), delimiter=delimiter)
-                        headers = [h.strip() for h in next(reader)]
+                        reader = csv.reader(io.StringIO(record_text), delimiter=delimiter)
+                        row = next(reader)
+                        headers = [h.strip() for h in row]
+                        consumed_bytes += record_bytes
+                        continue
                     except Exception:  # noqa: BLE001, S110 - tolerate malformed records and header sniffing failures
                         pass
-        except Exception:  # noqa: BLE001, S110 - tolerate malformed records and header sniffing failures
-            pass  # If we fail to get header, it will be loaded from the resumed request if at record boundary
 
-    # Fetch remote file
-    req = urllib.request.Request(url)
-    if byte_offset > 0:
-        req.add_header("Range", f"bytes={byte_offset}-")
-
-    try:
-        with urllib.request.urlopen(req) as response:
-            # Get etag from headers
-            new_etag = response.headers.get("ETag")
-
-            # Determine total file size from Content-Range or Content-Length
-            total_size = None
-            content_range = response.headers.get("Content-Range")
-            if content_range:
-                # Format: "bytes START-END/TOTAL"
-                try:
-                    total_size = int(content_range.split("/")[-1])
-                except (ValueError, IndexError):
-                    pass
-            if total_size is None:
-                content_length = response.headers.get("Content-Length")
-                if content_length:
+                # Parse data row
+                if headers is not None:
                     try:
-                        total_size = byte_offset + int(content_length)
-                    except ValueError:
-                        pass
-
-            # Read response in chunks, using quote-aware record splitting
-            buffer = ""
-            batch_rows = []
-            batch_byte_count = 0
-            consumed_bytes = 0  # Track exact file bytes consumed from all complete records
-            malformed_count = 0
-            total_records = 0
-
-            for chunk in iter(lambda: response.read(8192), b""):
-                # Latin-1 maps each byte to one character: a chunk may end inside
-                # a UTF-8 character, and len() keeps counting bytes of the file.
-                buffer += chunk.decode("latin-1")
-
-                # Split records: quoted (RFC 4180) or plain newline split
-                if quoting:
-                    records = _split_quoted_records(buffer)
-                else:
-                    records = _split_plain_records(buffer)
-                buffer = records[-1]  # Last element is incomplete record
-                complete_records = records[:-1]
-
-                for raw_record in complete_records:
-                    record_bytes = len(raw_record) + 1  # +1 for newline
-                    record_text = _decode_record(raw_record)
-
-                    # At offset==0, first record is header (only if fieldnames not provided)
-                    if byte_offset == 0 and consumed_bytes == 0 and fieldnames is None:
-                        try:
+                        if quoting:
                             reader = csv.reader(io.StringIO(record_text), delimiter=delimiter)
                             row = next(reader)
-                            headers = [h.strip() for h in row]
-                            consumed_bytes += record_bytes
-                            continue
-                        except Exception:  # noqa: BLE001, S110 - tolerate malformed records and header sniffing failures
-                            pass
-
-                    # Parse data row
-                    if headers is not None:
-                        try:
-                            if quoting:
-                                reader = csv.reader(io.StringIO(record_text), delimiter=delimiter)
-                                row = next(reader)
-                                values = [v.strip() for v in row]
-                            else:
-                                # Plain split: no quote logic
-                                values = [v.strip() for v in record_text.split(delimiter)]
-                            if len(values) == len(headers):
-                                row_dict = dict(zip(headers, values))
-                                batch_rows.append(row_dict)
-                                batch_byte_count += record_bytes
-                                rows_ingested += 1
-                                total_records += 1
-                            else:
-                                malformed_count += 1
-                        except Exception:  # noqa: BLE001 - tolerate malformed records and header sniffing failures
+                            values = [v.strip() for v in row]
+                        else:
+                            # Plain split: no quote logic
+                            values = [v.strip() for v in record_text.split(delimiter)]
+                        if len(values) == len(headers):
+                            row_dict = dict(zip(headers, values))
+                            batch_rows.append(row_dict)
+                            batch_byte_count += record_bytes
+                            rows_ingested += 1
+                            total_records += 1
+                        else:
                             malformed_count += 1
-
-                    consumed_bytes += record_bytes
-
-                    # Yield batch if size exceeded
-                    if batch_byte_count >= batch_bytes and batch_rows:
-                        yield batch_rows
-                        byte_offset += consumed_bytes
-                        _update_cursor(conn, cursor_id, byte_offset, new_etag, rows_ingested)
-                        batch_rows = []
-                        batch_byte_count = 0
-                        consumed_bytes = 0
-
-            # Handle final incomplete record (file without trailing newline)
-            if buffer:
-                consumed_bytes += len(buffer)
-                buffer = _decode_record(buffer)
-            if buffer.strip() and headers is not None:
-                try:
-                    if quoting:
-                        reader = csv.reader(io.StringIO(buffer), delimiter=delimiter)
-                        row = next(reader)
-                        values = [v.strip() for v in row]
-                    else:
-                        # Plain split: no quote logic
-                        values = [v.strip() for v in buffer.split(delimiter)]
-                    if len(values) == len(headers):
-                        row_dict = dict(zip(headers, values))
-                        batch_rows.append(row_dict)
-                        rows_ingested += 1
-                        total_records += 1
-                    else:
+                    except Exception:  # noqa: BLE001 - tolerate malformed records and header sniffing failures
                         malformed_count += 1
-                except Exception:  # noqa: BLE001 - tolerate malformed records and header sniffing failures
+
+                consumed_bytes += record_bytes
+
+                # Yield batch if size exceeded
+                if batch_byte_count >= batch_bytes and batch_rows:
+                    yield batch_rows
+                    byte_offset += consumed_bytes
+                    _update_cursor(conn, cursor_id, byte_offset, new_etag, rows_ingested)
+                    batch_rows = []
+                    batch_byte_count = 0
+                    consumed_bytes = 0
+
+        # Handle final incomplete record (file without trailing newline)
+        if buffer:
+            consumed_bytes += len(buffer)
+            buffer = _decode_record(buffer)
+        if buffer.strip() and headers is not None:
+            try:
+                if quoting:
+                    reader = csv.reader(io.StringIO(buffer), delimiter=delimiter)
+                    row = next(reader)
+                    values = [v.strip() for v in row]
+                else:
+                    # Plain split: no quote logic
+                    values = [v.strip() for v in buffer.split(delimiter)]
+                if len(values) == len(headers):
+                    row_dict = dict(zip(headers, values))
+                    batch_rows.append(row_dict)
+                    rows_ingested += 1
+                    total_records += 1
+                else:
                     malformed_count += 1
+            except Exception:  # noqa: BLE001 - tolerate malformed records and header sniffing failures
+                malformed_count += 1
 
-            # Yield remaining batch; always advance cursor past consumed tail bytes
-            if batch_rows:
-                yield batch_rows
-            if consumed_bytes:
-                byte_offset += consumed_bytes
-                _update_cursor(conn, cursor_id, byte_offset, new_etag, rows_ingested)
+        # Yield remaining batch; always advance cursor past consumed tail bytes
+        if batch_rows:
+            yield batch_rows
+        if consumed_bytes:
+            byte_offset += consumed_bytes
+            _update_cursor(conn, cursor_id, byte_offset, new_etag, rows_ingested)
 
-            # Check malformed rate before marking done
-            if total_records > 0:
-                malformed_rate = malformed_count / total_records
-                if malformed_rate > malformed_threshold:
-                    raise RuntimeError(
-                        f"Malformed record rate {malformed_rate:.2%} exceeds "
-                        f"{malformed_threshold:.0%} threshold "
-                        f"({malformed_count} malformed of {total_records} total records)"
-                    )
-
-            # Mark as done only if we've read all bytes
-            is_complete = total_size is None or byte_offset >= total_size
-            if is_complete:
-                conn.execute(
-                    "UPDATE source_cursor SET done=1, updated_at=? WHERE id=?",
-                    (datetime.now(UTC).replace(tzinfo=None).isoformat(), cursor_id),
+        # Check malformed rate before marking done
+        if total_records > 0:
+            malformed_rate = malformed_count / total_records
+            if malformed_rate > malformed_threshold:
+                raise RuntimeError(
+                    f"Malformed record rate {malformed_rate:.2%} exceeds "
+                    f"{malformed_threshold:.0%} threshold "
+                    f"({malformed_count} malformed of {total_records} total records)"
                 )
-                conn.commit()
 
+        # Mark as done only if we've read all bytes
+        is_complete = total_size is None or byte_offset >= total_size
+        if is_complete:
+            _mark_done(conn, cursor_id)
+
+def _fetch_header(url: str, delimiter: str) -> list[str] | None:
+    """Column names from the first record of url. None if there are none."""
+    req = urllib.request.Request(url)
+    req.add_header("Range", "bytes=0-4095")
+    try:
+        with urllib.request.urlopen(req) as response:
+            chunk = response.read(4096)
     except urllib.error.HTTPError as e:
-        if e.code == 416:
-            # Range not satisfiable; file is done
-            conn.execute(
-                "UPDATE source_cursor SET done=1, updated_at=? WHERE id=?",
-                (datetime.now(UTC).replace(tzinfo=None).isoformat(), cursor_id),
-            )
-            conn.commit()
-        else:
+        if e.code == 416:  # the file is empty now
+            return None
+        raise
+    record = _decode_record(_split_quoted_records(chunk.decode("latin-1"))[0])
+    return [h.strip() for h in next(csv.reader(io.StringIO(record), delimiter=delimiter), [])] or None
+
+
+def _open_at(url: str, byte_offset: int, etag: str | None):
+    """
+    Open url so that the next byte read is byte_offset of the file etag names.
+
+    Returns (response, byte_offset). If the file is another version by now,
+    returns (response, 0) for the whole new file. If nothing is left to read,
+    returns (None, byte_offset).
+    """
+    if byte_offset == 0:
+        return urllib.request.urlopen(urllib.request.Request(url)), 0
+
+    req = urllib.request.Request(url)
+    req.add_header("Range", f"bytes={byte_offset}-")
+    if etag and etag.startswith('"'):
+        # Only a strong ETag may be sent here. With a weak one the server must
+        # ignore Range, so every resume would look like a changed file.
+        req.add_header("If-Range", etag)
+
+    try:
+        response = urllib.request.urlopen(req)
+    except urllib.error.HTTPError as e:
+        if e.code != 416:
             raise
+        # Range not satisfiable: fully read, or a shorter file than before
+        e.close()
+        size = _total_size(e.headers, 0) if e.headers.get("Content-Range") else byte_offset
+        if size == byte_offset and not _etag_differs(etag, e.headers.get("ETag")):
+            return None, byte_offset
+        return urllib.request.urlopen(urllib.request.Request(url)), 0
+
+    changed = _etag_differs(etag, response.headers.get("ETag"))
+    if response.headers.get("Content-Range"):
+        if not changed:
+            return response, byte_offset
+        response.close()  # part of the new file; the start is needed as well
+        return urllib.request.urlopen(urllib.request.Request(url)), 0
+
+    # The whole file: it changed, or the server does not support Range.
+    if changed:
+        return response, 0
+    remaining = byte_offset
+    while remaining:
+        skipped = response.read(min(8192, remaining))
+        if not skipped:
+            return urllib.request.urlopen(urllib.request.Request(url)), 0
+        remaining -= len(skipped)
+    return response, byte_offset
+
+
+def _etag_differs(old: str | None, new: str | None) -> bool:
+    """Weak comparison (RFC 9110 8.8.3.2). A missing ETag proves no change."""
+    if not old or not new:
+        return False
+    return old.removeprefix("W/").strip('"') != new.removeprefix("W/").strip('"')
+
+
+def _total_size(headers, byte_offset: int) -> int | None:
+    """Size of the whole file, from Content-Range or Content-Length."""
+    content_range = headers.get("Content-Range")
+    length = headers.get("Content-Length")
+    try:
+        if content_range:
+            # Format: "bytes START-END/TOTAL", TOTAL may be "*"
+            total = content_range.rsplit("/", 1)[-1]
+            return int(total) if total != "*" else byte_offset + int(length)
+        return int(length)
+    except (TypeError, ValueError):
+        return None
 
 
 def _decode_record(raw: str) -> str:
@@ -349,6 +399,15 @@ def _init_cursor(conn: sqlite3.Connection, url: str) -> int:
     )
     conn.commit()
     return cursor.lastrowid
+
+
+def _mark_done(conn: sqlite3.Connection, cursor_id: int) -> None:
+    """Record that the source is fully ingested."""
+    conn.execute(
+        "UPDATE source_cursor SET done=1, updated_at=? WHERE id=?",
+        (datetime.now(UTC).replace(tzinfo=None).isoformat(), cursor_id),
+    )
+    conn.commit()
 
 
 def _update_cursor(
