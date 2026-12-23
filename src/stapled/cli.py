@@ -118,6 +118,21 @@ class CLIOutput:
                 print(f"Error: {error}", file=sys.stderr)
 
 
+def _parse_json(text: str):
+    """Decode a JSON argument; malformed input is refused with exit code 2."""
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError as error:
+        print(f"refused: {error}", file=sys.stderr)
+        raise typer.Exit(code=2)
+
+
+def _parse_atoms(text: str) -> list[dict]:
+    """Decode atom JSON: the {"atoms": [...]} object printed by atomic extract, or the bare list."""
+    data = _parse_json(text)
+    return data["atoms"] if isinstance(data, dict) and "atoms" in data else data
+
+
 @atomic_app.command("extract")
 def atomic_extract_cmd(
     headline: str = typer.Argument(..., help="One English headline"),
@@ -143,8 +158,8 @@ def atomic_match_cmd(
 ):
     """Match only explicit event/aspect-scoped occurrences."""
     try:
-        print(matching_payload(json.loads(atoms_json), event_id, aspect))
-    except (ValueError, json.JSONDecodeError) as error:
+        print(matching_payload(_parse_atoms(atoms_json), event_id, aspect))
+    except ValueError as error:
         print(f"refused: {error}", file=sys.stderr)
         raise typer.Exit(code=2)
 
@@ -153,8 +168,8 @@ def atomic_match_cmd(
 def atomic_summarize_cmd(atoms_json: str = typer.Argument(..., help="Scoped atom JSON")):
     """Group scoped non-abstained occurrences into deterministic SCUs."""
     try:
-        print(summary_payload(json.loads(atoms_json)))
-    except (ValueError, json.JSONDecodeError) as error:
+        print(summary_payload(_parse_atoms(atoms_json)))
+    except ValueError as error:
         print(f"refused: {error}", file=sys.stderr)
         raise typer.Exit(code=2)
 
@@ -168,8 +183,8 @@ def atomic_profile_cmd(
 ):
     """Render an event-specific descriptive coverage profile, not a quality score."""
     try:
-        print(profile_payload(outlet, family, json.loads(observations_json), json.loads(classifications_json)))
-    except (ValueError, json.JSONDecodeError) as error:
+        print(profile_payload(outlet, family, _parse_json(observations_json), _parse_json(classifications_json)))
+    except ValueError as error:
         print(f"refused: {error}", file=sys.stderr)
         raise typer.Exit(code=2)
 
@@ -177,13 +192,13 @@ def atomic_profile_cmd(
 @atomic_app.command("evaluate")
 def atomic_evaluate_cmd(pilot: int = typer.Option(...), heldout: int = typer.Option(...), adjudicated: int = typer.Option(...), metrics_json: str = typer.Argument("{}")):
     """Report evaluation only; insufficient held-out adjudication stays inconclusive."""
-    print(evaluation_payload(pilot, heldout, adjudicated, json.loads(metrics_json)))
+    print(evaluation_payload(pilot, heldout, adjudicated, _parse_json(metrics_json)))
 
 
 @atomic_app.command("estimator")
 def atomic_estimator_cmd(primary_improvement: float = typer.Option(...), controls_json: str = typer.Argument("[]"), adjudicated: int = typer.Option(0)):
     """Gate experimental categorical output; no held-out evidence means withheld."""
-    print(estimator_status_payload(primary_improvement, json.loads(controls_json), adjudicated))
+    print(estimator_status_payload(primary_improvement, _parse_json(controls_json), adjudicated))
 
 
 @atomic_app.command("annotate")
@@ -254,7 +269,7 @@ def atomic_ingest_annotations_cmd(
 def atomic_reproduce_cmd(payload_json: str = typer.Argument(...)):
     """Return canonical semantic hash for a supplied frozen analysis payload."""
     from stapled.analyze.atomic_run import semantic_hash
-    print(json.dumps({"semantic_hash": semantic_hash(json.loads(payload_json))}, sort_keys=True))
+    print(json.dumps({"semantic_hash": semantic_hash(_parse_json(payload_json))}, sort_keys=True))
 
 
 def _handle_gate_error(err: GateError, out: CLIOutput, command: str) -> int:

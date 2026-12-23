@@ -215,3 +215,35 @@ def test_status_of_empty_database_counts_zero(db):
     assert values["Total corpora"] == "0"
     assert values["Passed corpora"] == "0"
     assert values["Recovery gate"] == "BLOCKED"
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ("match", "{bad", "--event-id", "e", "--aspect", "a"),
+        ("summarize", "{bad"),
+        ("profile", "--outlet", "o", "--family", "f", "{}", "{bad"),
+        ("evaluate", "--pilot", "1", "--heldout", "1", "--adjudicated", "1", "{bad"),
+        ("estimator", "--primary-improvement", "0.1", "{bad"),
+        ("reproduce", "{bad"),
+    ],
+    ids=lambda args: args[0],
+)
+def test_atomic_commands_refuse_malformed_json(args):
+    result = CliRunner().invoke(cli.app, ["atomic", *args])
+
+    assert result.exit_code == 2
+    assert result.stderr.startswith("refused: ")
+    assert result.stdout == ""
+
+
+@pytest.mark.parametrize("command", [("match", "--event-id", "e", "--aspect", "a"), ("summarize",)])
+def test_atomic_commands_read_extract_output(command):
+    """The help text promises that match takes what extract prints."""
+    extracted = CliRunner().invoke(cli.app, ["atomic", "extract", "Senate passes bill", "--json"])
+    name, *options = command
+
+    result = CliRunner().invoke(cli.app, ["atomic", name, *options, extracted.stdout])
+
+    assert result.exit_code == 0, result.stderr
+    assert json.loads(result.stdout)
