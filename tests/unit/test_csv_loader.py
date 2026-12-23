@@ -3,6 +3,8 @@
 import tempfile
 from pathlib import Path
 
+import pytest
+
 from stapled.db import connect
 from stapled.ingest.csv_loader import (
     _normalize_subject,
@@ -34,6 +36,28 @@ def test_strip_reuters_dateline():
     # No dateline
     text = "Congress voted today."
     assert _strip_reuters_dateline(text) == "Congress voted today."
+
+
+@pytest.mark.parametrize("dateline", [
+    "WEST PALM BEACH, Fla. (Reuters) - ",
+    "SEATTLE/WASHINGTON (Reuters) - ",
+    "ST. PETERSBURG, Russia (Reuters) - ",
+    "SÃO PAULO (Reuters) - ",
+    "(Reuters) - ",
+    "WASHINGTON (Reuters) \u2013 ",
+])
+def test_every_dateline_form_is_stripped(dateline):
+    """What is left of a dateline names the outlet inside the text to be judged."""
+    assert _strip_reuters_dateline(dateline + "Voters go to the polls.") == "Voters go to the polls."
+
+
+@pytest.mark.parametrize("text", [
+    "The agency (Reuters) - in a report",
+    "Officials told the news agency (Reuters) - and others - that talks go on.",
+    "Talks failed. LONDON (Reuters) - Markets fell.",
+])
+def test_reuters_inside_a_sentence_is_kept(text):
+    assert _strip_reuters_dateline(text) == text
 
 
 def test_normalize_subject():

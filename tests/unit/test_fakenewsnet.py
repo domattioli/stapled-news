@@ -196,3 +196,18 @@ def test_migration_tables_exist():
         assert "fact" in cols
         assert "bias" in cols
         assert "source" in cols
+
+
+def test_outlets_created_counts_new_outlets_once(tmp_path):
+    """The count went up for every row, so it always equalled the article count."""
+    conn = connect(str(tmp_path / "test.db"))
+    conn.execute("INSERT INTO outlet (name) VALUES ('known.com')")
+    urls = ["known.com/1", "a.com/1", "a.com/2", "www.a.com/3", "b.com/1"]
+    batch = [{"news_url": u, "title": f"Title {u}"} for u in urls]
+
+    with patch("stapled.ingest.fakenewsnet.iter_remote_lines", return_value=[batch]):
+        counts = load_fakenewsnet(conn, datasets=["politifact_real"])
+
+    assert counts["articles_loaded"] == 5
+    assert counts["outlets_created"] == 2
+    assert counts["per_dataset"]["politifact_real"]["outlets"] == 2

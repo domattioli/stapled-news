@@ -3,6 +3,10 @@
 import hashlib
 import re
 import sqlite3
+from collections.abc import Iterable
+
+# Articles whose 64-bit SimHashes differ in at most this many bits are copies.
+MAX_HAMMING = 6
 
 
 class UnionFind:
@@ -31,73 +35,95 @@ class UnionFind:
 def dedup_articles(conn: sqlite3.Connection) -> int:
     """
     Near-duplicate detection via SimHash.
+
+    Compares every article without a dedup_cluster_id against all articles, so a
+    re-ingested copy joins the cluster its story already has. Safe to re-run.
     Returns number of dedup clusters created (size >= 2).
     """
-    # Load all articles without dedup_cluster_id set
-    cursor = conn.execute(
-        """
-        SELECT id, body FROM article WHERE dedup_cluster_id IS NULL
-        ORDER BY id
-    """
-    )
-    articles = cursor.fetchall()
-
-    if len(articles) < 2:
+    articles = conn.execute(
+        "SELECT id, body, dedup_cluster_id FROM article ORDER BY id"
+    ).fetchall()
+    cluster_of = {row[0]: row[2] for row in articles}
+    if None not in cluster_of.values():
         return 0
 
-    article_ids = [row[0] for row in articles]
-    bodies = [row[1] for row in articles]
-
-    # Compute SimHash for each article
-    hashes = [_simhash(body) for body in bodies]
-
-    # Cluster articles with Hamming distance <= 6
-    n = len(articles)
-    uf = UnionFind(n)
+    hashes = {row[0]: _simhash(row[1]) for row in articles}
 
     # Banded bucketing: partition hash space into 4 bands of 16 bits
     # For each band, articles with same bucket are candidates
     buckets: dict[tuple[int, str], list[int]] = {}
-    for i, h in enumerate(hashes):
+    for article_id, h in hashes.items():
         for band in range(4):
-            bucket_bits = _get_band_bits(h, band)
-            bucket_key = (band, bucket_bits)
-            if bucket_key not in buckets:
-                buckets[bucket_key] = []
-            buckets[bucket_key].append(i)
+            buckets.setdefault((band, _get_band_bits(h, band)), []).append(article_id)
 
-    # Within each bucket, compare Hamming distances
-    for idx_list in buckets.values():
-        for i in range(len(idx_list)):
-            for j in range(i + 1, len(idx_list)):
-                idx_i = idx_list[i]
-                idx_j = idx_list[j]
-                if _hamming_distance(hashes[idx_i], hashes[idx_j]) <= 6:
-                    uf.union(idx_i, idx_j)
+    pairs = (
+        (members[i], members[j])
+        for members in buckets.values()
+        for i in range(len(members))
+        for j in range(i + 1, len(members))
+    )
+    return _join_clusters(conn, cluster_of, hashes, pairs)
 
-    # Build clusters
-    clusters: dict[int, list[int]] = {}
-    for i in range(n):
-        root = uf.find(i)
-        if root not in clusters:
-            clusters[root] = []
-        clusters[root].append(i)
 
-    # Assign dedup_cluster_id for clusters with size >= 2
-    cluster_count = 0
-    for cluster_idx, (root, members) in enumerate(clusters.items()):
-        if len(members) >= 2:
-            cluster_id = cluster_idx + 1  # 1-indexed cluster ID
-            for member_idx in members:
-                article_id = article_ids[member_idx]
-                conn.execute(
-                    "UPDATE article SET dedup_cluster_id = ? WHERE id = ?",
-                    (cluster_id, article_id),
-                )
-            cluster_count += 1
+def _join_clusters(
+    conn: sqlite3.Connection,
+    cluster_of: dict[int, int | None],
+    hashes: dict[int, int],
+    pairs: Iterable[tuple[int, int]],
+) -> int:
+    """
+    Store the clusters implied by candidate pairs with Hamming distance <= 6.
+
+    A cluster that already exists takes part as one node, so new articles that
+    bridge several clusters merge all of them at once. The merged cluster keeps
+    the lowest existing id; new ids start above every id in use. Pairs in which
+    both articles already have a cluster are left alone.
+    Returns number of clusters created.
+    """
+
+    def node(article_id: int) -> tuple[str, int]:
+        cluster_id = cluster_of[article_id]
+        return ("article", article_id) if cluster_id is None else ("cluster", cluster_id)
+
+    index: dict[tuple[str, int], int] = {}
+    for article_id in cluster_of:
+        index.setdefault(node(article_id), len(index))
+
+    uf = UnionFind(len(index))
+    for a, b in pairs:
+        if cluster_of[a] is not None and cluster_of[b] is not None:
+            continue
+        if _hamming_distance(hashes[a], hashes[b]) <= MAX_HAMMING:
+            uf.union(index[node(a)], index[node(b)])
+
+    groups: dict[int, list[tuple[str, int]]] = {}
+    for key, i in index.items():
+        groups.setdefault(uf.find(i), []).append(key)
+
+    max_id = conn.execute(
+        "SELECT COALESCE(MAX(dedup_cluster_id), 0) FROM article"
+    ).fetchone()[0]
+    created = 0
+    for group_idx, members in enumerate(groups.values()):
+        if len(members) < 2:
+            continue
+        existing = sorted(i for kind, i in members if kind == "cluster")
+        if existing:
+            target = existing[0]
+        else:
+            target = max_id + group_idx + 1
+            created += 1
+        conn.executemany(
+            "UPDATE article SET dedup_cluster_id = ? WHERE dedup_cluster_id = ?",
+            [(target, other) for other in existing[1:]],
+        )
+        conn.executemany(
+            "UPDATE article SET dedup_cluster_id = ? WHERE id = ?",
+            [(target, i) for kind, i in members if kind == "article"],
+        )
 
     conn.commit()
-    return cluster_count
+    return created
 
 
 def _simhash(text: str) -> int:

@@ -5,7 +5,7 @@ import json
 import re
 import sqlite3
 import subprocess
-from datetime import datetime
+from datetime import UTC, datetime
 from fnmatch import fnmatch
 from pathlib import Path
 
@@ -68,6 +68,12 @@ def _extract_object(title: str) -> str:
     return remainder[:120]
 
 
+def _parse_date(text: str) -> datetime:
+    """ISO-8601 date or datetime; without an offset it is read as UTC."""
+    dt = datetime.fromisoformat(text)
+    return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
+
+
 def load_frontpages(
     conn: sqlite3.Connection,
     repo_path: str = "/tmp/fp2026",
@@ -127,8 +133,8 @@ def load_frontpages(
 
     # Filter by since/until
     if since or until:
-        since_dt = datetime.fromisoformat(since) if since else None
-        until_dt = datetime.fromisoformat(until) if until else None
+        since_dt = _parse_date(since) if since else None
+        until_dt = _parse_date(until) if until else None
         filtered = []
         for sha, commit_date_str in [c.split("|", 1) for c in commits]:
             try:
@@ -209,11 +215,11 @@ def load_frontpages(
             for file_stem, file_name in files:
                 for glob_pattern in section_globs:
                     if fnmatch(file_stem, glob_pattern):
-                        matching_files.append(file_name)
+                        matching_files.append((file_stem, file_name))
                         break
 
             # Process matching files
-            for file_name in matching_files:
+            for section, file_name in matching_files:
                 file_path = f"docs/snapshots/{outlet_name}/{file_name}"
 
                 # Read file from git
@@ -270,7 +276,7 @@ def load_frontpages(
 
                     # Upsert fp_article_meta
                     cursor = conn.execute(
-                        "SELECT title_variants FROM fp_article_meta WHERE url = ?",
+                        "SELECT last_seen FROM fp_article_meta WHERE url = ?",
                         (norm_url,),
                     )
                     meta_row = cursor.fetchone()
@@ -282,7 +288,7 @@ def load_frontpages(
                                 """INSERT INTO fp_article_meta
                                    (url, outlet, section, first_seen, last_seen, title_variants)
                                    VALUES (?, ?, ?, ?, ?, 1)""",
-                                (norm_url, outlet_name, file_stem, commit_date_iso, commit_date_iso),
+                                (norm_url, outlet_name, section, commit_date_iso, commit_date_iso),
                             )
 
                             # Create outlet lookup
@@ -329,6 +335,14 @@ def load_frontpages(
                         except sqlite3.IntegrityError:
                             counts["skipped"] += 1
                             continue
+
+                    elif norm_url not in url_cache:
+                        # Pruned from the database on purpose: do not bring it back
+                        counts["skipped"] += 1
+
+                    elif commit_date <= _parse_date(meta_row[0]):
+                        # Commit of an earlier run: nothing to learn from it
+                        counts["articles_updated"] += 1
 
                     else:
                         # Existing article: check for title variant
