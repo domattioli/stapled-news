@@ -128,3 +128,14 @@ def test_syndication_stats_group_like_the_centroid():
     stats = _syndication_stats(rows)
     assert stats["syndicated_copies_collapsed"] == 2
     assert [t["outlets"] for t in stats["top_syndicated"]] == [3]
+
+
+def test_syndication_stats_publish_the_headline_as_printed():
+    """The dedup key is lowercased; the published headline must not be."""
+    rows = [
+        {"event_id": 1, "outlet": "a.example", "title": "FORMER SENATE LEADER HOSPITALIZED"},
+        {"event_id": 1, "outlet": "b.example", "title": "Former Senate Leader Hospitalized"},
+        {"event_id": 1, "outlet": "c.example", "title": "Former Senate Leader Hospitalized"},
+    ]
+    top = _syndication_stats(rows)["top_syndicated"]
+    assert top == [{"headline": "Former Senate Leader Hospitalized", "outlets": 3}]

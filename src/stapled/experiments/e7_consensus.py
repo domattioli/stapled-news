@@ -4,6 +4,7 @@ import json
 import os
 import shutil
 import tempfile
+from collections import Counter
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -443,11 +444,19 @@ def _syndication_stats(article_rows):
     groups = {}
     for r in article_rows:
         key = (r["event_id"], normalize_headline(r["title"]))
-        groups.setdefault(key, []).append(r["outlet"])
+        groups.setdefault(key, []).append(r)
     total = len(article_rows)
     collapsed = sum(len(v) - 1 for v in groups.values() if len(v) > 1)
+    # Publish the headline as most copies printed it, not the lowercased key.
     top = sorted(
-        ({"headline": k[1], "outlets": len(set(v))} for k, v in groups.items() if len(set(v)) > 1),
+        (
+            {
+                "headline": Counter(r["title"] for r in v).most_common(1)[0][0],
+                "outlets": len({r["outlet"] for r in v}),
+            }
+            for v in groups.values()
+            if len({r["outlet"] for r in v}) > 1
+        ),
         key=lambda x: -x["outlets"],
     )[:6]
     return {
