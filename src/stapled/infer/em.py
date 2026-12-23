@@ -207,6 +207,16 @@ def _run_em_single(
 
         previous_ll = current_ll
 
+    # Label-switching fix: the likelihood is the same with the two states swapped. State 1
+    # means "reported", so most of the claim weight must agree with the inferred state.
+    # Counting claims, not outlets, keeps a crowd of rarely heard contrarians from
+    # inverting every event.
+    agreeing = np.where(obs == 1, p_s1[event_of], p_s0[event_of]) * cert
+    if agreeing.sum() < cert.sum() / 2:
+        sens, spec = 1 - spec, 1 - sens
+        p_s0, p_s1 = p_s1, p_s0
+        pi = 1 - pi
+
     posteriors = dict(zip(event_ids, np.column_stack([p_s0, p_s1])))
 
     # Check for degeneracy: concentration of reliability mass
@@ -220,14 +230,6 @@ def _run_em_single(
         status = "nonconverged"
     else:
         status = "converged"
-
-    # Label-switching fix: if mean reliability < 0.5, flip
-    if np.mean(reliabilities) < 0.5:
-        sens_copy = sens.copy()
-        sens = 1 - spec
-        spec = 1 - sens_copy
-        for event_id in posteriors:
-            posteriors[event_id] = posteriors[event_id][::-1]
 
     return {
         "status": status,
