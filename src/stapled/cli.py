@@ -273,7 +273,7 @@ def status(db: str = typer.Option("./stapled.db", help="Path to database")):
 
         # Corpus summary
         cursor = conn.execute(
-            "SELECT COUNT(*), SUM(CASE WHEN validation_status='PASSED' THEN 1 ELSE 0 END) "
+            "SELECT COUNT(*), COUNT(CASE WHEN validation_status='PASSED' THEN 1 END) "
             "FROM corpus"
         )
         total_corpora, passed_corpora = cursor.fetchone()

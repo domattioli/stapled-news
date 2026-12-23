@@ -204,3 +204,14 @@ def test_score_json_stays_valid_when_rank_correlation_is_undefined(db):
     assert exit_code == 3
     assert output["data"]["verdict"] == "FAIL"
     assert output["data"]["reliability_rank_corr"] is None
+
+
+def test_status_of_empty_database_counts_zero(db):
+    result = CliRunner().invoke(cli.app, ["status", "--db", db])
+
+    assert result.exit_code == 0
+    table = dict(line.split("|", 1) for line in result.stderr.splitlines() if "|" in line)
+    values = {key.strip(): value.strip() for key, value in table.items()}
+    assert values["Total corpora"] == "0"
+    assert values["Passed corpora"] == "0"
+    assert values["Recovery gate"] == "BLOCKED"
