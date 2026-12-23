@@ -20,6 +20,7 @@ def build_export(analysis: dict, events: list[dict]) -> dict:
         "events": sorted(normalized_events, key=lambda event: str(event.get("event_id", ""))),
     }
     hashes = output["analysis"].setdefault("hashes", {})
+    hashes.pop("artifact_digests", None)  # the digest covers the payload without itself
     hashes["artifact_digests"] = {"atomic_consensus.json": semantic_hash(output)}
     return output
 

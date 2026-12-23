@@ -51,3 +51,9 @@ def test_export_defaults_missing_reasons_and_modeled_score_to_explicit_null():
     payload = build_export(minimal_analysis(), [event])
     assert payload["events"][0]["facts"][0]["modeled_core_membership"] is None
     assert payload["events"][0]["coverage"]["missing_reasons"] == []
+
+
+def test_digest_does_not_depend_on_a_digest_from_an_earlier_export():
+    first = build_export(minimal_analysis(), [])
+    second = build_export(first["analysis"], first["events"])
+    assert second == first
