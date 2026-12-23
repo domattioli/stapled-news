@@ -1,37 +1,61 @@
 """Tests for streaming CSV ingestion."""
 
+import io
 from unittest.mock import MagicMock, patch
 
 from stapled.db import connect
 from stapled.ingest.stream import _split_quoted_records, dedup_new_articles, iter_remote_lines
 
+URL = "http://example.com/data.csv"
+ROWS = [b"id,title\n", b"1,one\n", b"2,two\n", b"3,three\n"]
+
+
+def _serve(body, ranges_seen=None):
+    """urlopen stand-in that serves body and honours Range."""
+
+    def urlopen(req):
+        wanted = req.get_header("Range")
+        if ranges_seen is not None:
+            ranges_seen.append(wanted)
+        start, end = 0, len(body)
+        response = MagicMock()
+        response.__enter__.return_value = response
+        response.headers = {"ETag": '"v1"'}
+        if wanted:
+            first, last = wanted.removeprefix("bytes=").split("-")
+            start = int(first)
+            end = min(int(last) + 1, end) if last else end
+            response.headers["Content-Range"] = f"bytes {start}-{end - 1}/{len(body)}"
+        response.headers["Content-Length"] = str(end - start)
+        response.read = io.BytesIO(body[start:end]).read
+        return response
+
+    return patch("urllib.request.urlopen", side_effect=urlopen)
+
+
+def _cursor(conn):
+    return tuple(
+        conn.execute(
+            "SELECT byte_offset, rows_ingested, done FROM source_cursor WHERE source_url = ?",
+            (URL,),
+        ).fetchone()
+    )
+
 
 def test_stream_cursor_init(tmp_path):
-    """Test source_cursor initialization."""
-    db_path = tmp_path / "test.db"
-    conn = connect(str(db_path))
+    """The first read creates the cursor and moves it only past delivered batches."""
+    conn = connect(str(tmp_path / "test.db"))
+    assert conn.execute("SELECT COUNT(*) FROM source_cursor").fetchone()[0] == 0
 
-    # Fake streaming would init cursor
-    cursor_row = conn.execute(
-        "SELECT COUNT(*) FROM source_cursor"
-    ).fetchone()
-    assert cursor_row[0] == 0  # No cursor yet
+    with _serve(b"".join(ROWS)):
+        batches = iter_remote_lines(URL, batch_bytes=1, conn=conn)
+        assert next(batches) == [{"id": "1", "title": "one"}]
+        assert _cursor(conn) == (0, 0, 0)  # the caller has not stored the batch yet
+        next(batches)
+        assert _cursor(conn) == (len(b"".join(ROWS[:2])), 1, 0)
+        batches.close()
 
-    # Mock cursor init
-    conn.execute(
-        """INSERT INTO source_cursor (source_url, byte_offset, rows_ingested, done, updated_at)
-           VALUES (?, 0, 0, 0, datetime('now'))""",
-        ("http://example.com/data.csv",),
-    )
-    conn.commit()
-
-    cursor_row = conn.execute(
-        "SELECT id, byte_offset, done FROM source_cursor WHERE source_url = ?",
-        ("http://example.com/data.csv",),
-    ).fetchone()
-    assert cursor_row is not None
-    assert cursor_row[1] == 0  # byte_offset
-    assert cursor_row[2] == 0  # not done
+    assert conn.execute("SELECT COUNT(*) FROM source_cursor").fetchone()[0] == 1
 
 
 def test_dedup_new_articles(tmp_path):
@@ -80,53 +104,40 @@ def test_dedup_new_articles(tmp_path):
 
 
 def test_stream_cursor_resume(tmp_path):
-    """Test cursor resumption (byte_offset tracking)."""
-    db_path = tmp_path / "test.db"
-    conn = connect(str(db_path))
+    """The second run asks for the bytes after the stored offset and nothing else."""
+    conn = connect(str(tmp_path / "test.db"))
+    offset = len(b"".join(ROWS[:3]))
 
-    url = "http://example.com/data.csv"
+    with _serve(b"".join(ROWS)):
+        batches = iter_remote_lines(URL, batch_bytes=1, conn=conn)
+        for _ in range(3):  # asking for the third batch confirms the second
+            next(batches)
+        batches.close()
+    assert _cursor(conn) == (offset, 2, 0)
 
-    # Simulate cursor at offset 1000
-    conn.execute(
-        """INSERT INTO source_cursor (source_url, byte_offset, rows_ingested, done, etag, updated_at)
-           VALUES (?, 1000, 42, 0, 'abc123', datetime('now'))""",
-        (url,),
-    )
-    conn.commit()
-
-    # Fetch cursor
-    cursor = conn.execute(
-        "SELECT byte_offset, rows_ingested, done FROM source_cursor WHERE source_url = ?",
-        (url,),
-    ).fetchone()
-
-    assert cursor[0] == 1000  # byte_offset preserved
-    assert cursor[1] == 42  # rows_ingested preserved
-    assert cursor[2] == 0  # not done
+    ranges = []
+    with _serve(b"".join(ROWS), ranges):
+        rows = [r for batch in iter_remote_lines(URL, batch_bytes=1, conn=conn) for r in batch]
+    assert rows == [{"id": "3", "title": "three"}]
+    assert f"bytes={offset}-" in ranges
+    assert _cursor(conn) == (len(b"".join(ROWS)), 3, 1)
 
 
 def test_stream_done_only_on_eof(tmp_path):
     """Test that done=1 is set only when reaching EOF, not on max_batches limit."""
-    db_path = tmp_path / "test.db"
-    conn = connect(str(db_path))
+    conn = connect(str(tmp_path / "test.db"))
 
-    url = "http://example.com/partial.csv"
+    with _serve(b"".join(ROWS)):
+        for n, _ in enumerate(iter_remote_lines(URL, batch_bytes=1, conn=conn)):
+            if n >= 1:  # like train_stream --max-batches 1
+                break
+        assert _cursor(conn)[2] == 0
 
-    # Insert cursor with partial read (byte_offset < content_length)
-    # Simulates: byte_offset=8495104 after stopping at --max-batches, total=53561522
-    conn.execute(
-        """INSERT INTO source_cursor (source_url, byte_offset, rows_ingested, done, etag, updated_at)
-           VALUES (?, 8495104, 100, 0, 'abc123', datetime('now'))""",
-        (url,),
-    )
-    conn.commit()
+        assert len(list(iter_remote_lines(URL, batch_bytes=1, conn=conn))) == 2
+        assert _cursor(conn)[2] == 1
 
-    # Verify done is still 0 (not marked complete)
-    cursor = conn.execute(
-        "SELECT done FROM source_cursor WHERE source_url = ?",
-        (url,),
-    ).fetchone()
-    assert cursor[0] == 0, "Cursor should not be marked done if byte_offset < content_length"
+    with patch("urllib.request.urlopen", side_effect=AssertionError("request sent")):
+        assert list(iter_remote_lines(URL, batch_bytes=1, conn=conn)) == []
 
 
 def test_split_quoted_records_embedded_newline():

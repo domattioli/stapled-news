@@ -223,3 +223,37 @@ def test_incremental_runs_match_one_run(conn, body_is_hash, seed):
     before = _clusters(conn)
     assert dedup_articles(conn) == 0
     assert _clusters(conn) == before
+
+
+def test_long_article_with_one_edited_word_is_a_copy():
+    """
+    SimHash keeps the majority bit of the shingle hashes, so a small edit moves
+    few bits. Over 400-word texts one edited word is found in about 9 of 10
+    cases; unrelated texts are about 32 bits apart.
+    """
+    rng = random.Random(0)
+    words = [f"w{i}" for i in range(2000)]
+    edited, unrelated = [], []
+    for _ in range(60):
+        text = rng.choices(words, k=400)
+        copy = list(text)
+        copy[rng.randrange(400)] = "edited"
+        h = dedup._simhash(" ".join(text))
+        edited.append(dedup._hamming_distance(h, dedup._simhash(" ".join(copy))))
+        other = " ".join(rng.choices(words, k=400))
+        unrelated.append(dedup._hamming_distance(h, dedup._simhash(other)))
+
+    assert sum(d <= dedup.MAX_HAMMING for d in edited) >= 45
+    assert min(unrelated) > dedup.MAX_HAMMING
+    assert 28 <= sum(unrelated) / len(unrelated) <= 36
+
+
+def test_bucket_keys_do_not_change_between_releases():
+    """
+    simhash_bucket stores these keys. If the hash of a text changes, new copies
+    no longer meet the articles an earlier release has stored.
+    """
+    h = dedup._simhash(WATER)  # 8 shingles, so some bits are ties
+    assert [dedup._get_band_bits(h, band) for band in range(4)] == [
+        "018c", "8c69", "0978", "4d28",
+    ]
