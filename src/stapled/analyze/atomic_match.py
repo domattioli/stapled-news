@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from itertools import combinations
 
 
-def _normalize_subject(subject):
+def normalize_subject(subject):
     return {"us government": "government", "u.s. government": "government"}.get(
         str(subject).casefold(), str(subject).casefold()
     )
@@ -22,8 +22,8 @@ def match_atoms(atoms, event_id: str | int, aspect: str) -> list[AtomRelation]:
     relations = []
     scoped = [atom for atom in atoms if atom.event_id in (None, event_id) and atom.aspect in (None, aspect)]
     for left, right in combinations(sorted(scoped, key=lambda atom: atom.occurrence_id), 2):
-        base_left = (_normalize_subject(left.subject), left.predicate, left.object, left.attribution, left.modality)
-        base_right = (_normalize_subject(right.subject), right.predicate, right.object, right.attribution, right.modality)
+        base_left = (normalize_subject(left.subject), left.predicate, left.object, left.attribution, left.modality)
+        base_right = (normalize_subject(right.subject), right.predicate, right.object, right.attribution, right.modality)
         if base_left != base_right:
             continue
         if left.time != right.time or left.quantity != right.quantity:

@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 
+from stapled.analyze.atomic_match import normalize_subject
 from stapled.analyze.atomic_run import stable_scu_id
 from stapled.analyze.panel import balanced_support
 
@@ -47,7 +48,7 @@ def build_scus(atoms) -> list[SummaryContentUnit]:
     for atom in atoms:
         if atom.abstention_reason or atom.event_id is None or atom.aspect is None:
             continue
-        key = "|".join(str(value or "") for value in (atom.subject, atom.predicate, atom.object, atom.attribution, atom.modality, atom.time, atom.quantity))
+        key = "|".join(str(value or "") for value in (normalize_subject(atom.subject), atom.predicate, atom.object, atom.attribution, atom.modality, atom.time, atom.quantity))
         grouped.setdefault((atom.event_id, atom.aspect, key), []).append(atom)
     units = []
     for (event_id, aspect, key), members in sorted(grouped.items(), key=lambda item: tuple(map(str, item[0]))):
