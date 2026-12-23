@@ -1,6 +1,7 @@
 """CLI interface for stapled-news."""
 
 import json
+import math
 import sqlite3
 import sys
 from dataclasses import asdict
@@ -55,6 +56,17 @@ atomic_app = typer.Typer(help="Deterministic atomic-consensus stages.")
 app.add_typer(atomic_app, name="atomic")
 
 
+def _finite(value):
+    """Replace NaN and infinity by None: they are not valid JSON."""
+    if isinstance(value, dict):
+        return {key: _finite(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_finite(item) for item in value]
+    if isinstance(value, float) and not math.isfinite(value):
+        return None
+    return value
+
+
 class CLIOutput:
     """Helper for JSON/human output."""
 
@@ -97,7 +109,7 @@ class CLIOutput:
                 "command": command,
                 "ok": exit_code == 0,
                 "exit_code": exit_code,
-                "data": self.data,
+                "data": _finite(self.data),
                 "errors": self.errors,
             }
             print(json.dumps(output))

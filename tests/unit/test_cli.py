@@ -17,7 +17,11 @@ def _run(*args):
     result = CliRunner().invoke(cli.app, [*args, "--json"])
     lines = result.stdout.strip().splitlines()
     assert len(lines) == 1, f"expected one JSON object, got: {result.stdout!r}"
-    return result.exit_code, json.loads(lines[0])
+    return result.exit_code, json.loads(lines[0], parse_constant=_reject_constant)
+
+
+def _reject_constant(name):
+    raise ValueError(f"{name} is not valid JSON")
 
 
 @pytest.fixture
@@ -174,3 +178,29 @@ def test_train_stream_keeps_articles_with_similar_titles(db, stream, url):
     _run("train-stream", "--source", "s", "--db", db)
 
     assert connect(db).execute("SELECT COUNT(*) FROM article").fetchone()[0] == 2
+
+
+def test_score_json_stays_valid_when_rank_correlation_is_undefined(db):
+    """Equal estimates for every outlet have no ranking, so the correlation is NaN."""
+    conn = connect(db)
+    conn.execute(
+        "INSERT INTO corpus (id, seed, params_json, validation_status) VALUES (1, 1, '{}', 'PASSED')"
+    )
+    conn.execute("INSERT INTO inference_run (id, corpus_id, status) VALUES (1, 1, 'converged')")
+    conn.execute("INSERT INTO event (id, corpus_id, label, true_state) VALUES (1, 1, 'e', 1)")
+    conn.execute("INSERT INTO run_event_result (run_id, event_id, inferred_state) VALUES (1, 1, 1)")
+    for outlet, reliability in ((1, 0.9), (2, 0.6), (3, 0.3)):
+        conn.execute("INSERT INTO outlet (id, name) VALUES (?, ?)", (outlet, f"outlet-{outlet}"))
+        conn.execute(
+            "INSERT INTO outlet_truth (corpus_id, outlet_id, reliability) VALUES (1, ?, ?)", (outlet, reliability)
+        )
+        conn.execute(
+            "INSERT INTO run_outlet_result (run_id, outlet_id, est_reliability) VALUES (1, ?, 0.7)", (outlet,)
+        )
+    conn.commit()
+
+    exit_code, output = _run("score", "--run", "1", "--db", db)
+
+    assert exit_code == 3
+    assert output["data"]["verdict"] == "FAIL"
+    assert output["data"]["reliability_rank_corr"] is None
