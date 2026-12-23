@@ -245,10 +245,10 @@ class OnlineEM:
         } for o in self.outlet_ids}
         batch_ll = 0.0
 
-        # Load events and claims from DB
-        placeholders = ",".join("?" * len(event_ids))
+        # Load events and claims from DB. The ids go in as one JSON array: one bound
+        # variable per id fails above SQLite's limit (32766 unless built otherwise).
         cursor = self.conn.execute(
-            f"""
+            """
             SELECT e.id, json_group_array(json_object(
                 'outlet_id', a.outlet_id,
                 'observation', CASE WHEN c.action LIKE 'not-%' OR c.action IN ('did-not-occur', 'did not occur') THEN 0 ELSE 1 END,
@@ -258,10 +258,10 @@ class OnlineEM:
             FROM event e
             JOIN claim c ON e.id = c.event_id
             JOIN article a ON c.article_id = a.id
-            WHERE e.id IN ({placeholders})
+            WHERE e.id IN (SELECT value FROM json_each(?))
             GROUP BY e.id
             """,
-            event_ids,
+            (json.dumps(event_ids),),
         )
         event_rows = cursor.fetchall()
 

@@ -1,5 +1,7 @@
 """OnlineEM on planted Dawid-Skene streams: does it learn, stay stable and resume?"""
 
+import sqlite3
+
 import numpy as np
 
 from stapled.db import connect
@@ -135,3 +137,10 @@ def test_tiny_batches_do_not_swap_the_two_states():
         conn.close()
     # Without smoothing in the M-step the worst stream labels 33% of events correctly.
     assert min(accuracies) > 0.7, accuracies
+
+
+def test_batch_may_hold_more_events_than_sqlite_allows_variables():
+    conn, outlet_ids, event_ids, _ = _planted_stream(0, np.full(3, 0.8), np.full(3, 0.8), n_events=60)
+    conn.setlimit(sqlite3.SQLITE_LIMIT_VARIABLE_NUMBER, 50)
+    em = OnlineEM(outlet_ids, conn=conn)
+    assert set(em.e_step_batch(event_ids)["posteriors"]) == set(event_ids)
