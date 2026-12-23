@@ -9,12 +9,16 @@ import pytest
 
 from stapled.analyze.consensus_distance import (
     PANEL_LEAN,
+    PANEL_LEAN5,
     _lean_bucket_weights,
     aggregate_outlets,
     build_event_vectors,
     compute_distances,
     consensus_lean_axis,
     headline_text,
+    lean_breakdown,
+    panel_spectrum,
+    regional_impact,
     syndication_votes,
     token_impacts,
     validate_planted,
@@ -536,6 +540,22 @@ def test_wire_heavy_camp_keeps_its_half_of_the_centroid(tmp_path):
         conn.close()
 
 
+def test_wire_copies_do_not_manufacture_consensus(tmp_path):
+    """Five verbatim copies are one vote, so three outlets that agree in their own
+    words are the consensus and the wire headline is the one that sits far away."""
+    conn = connect(str(tmp_path / "wire.db"))
+    _add_story(conn, 1, [(f"station{i}.com", "Zoning board weighs downtown parking rules") for i in range(5)] + [
+        ("a.com", "Senate approves sweeping climate package"),
+        ("b.com", "Senate approves sweeping climate package tonight"),
+        ("c.com", "Senate approves climate package"),
+    ])
+    data = compute_distances(conn, min_outlets=1)
+    conn.close()
+    assert data["events"][0]["consensus_headline"].startswith("Senate approves")
+    distance = {r["outlet"]: r["distance"] for r in data["articles"]}
+    assert max(distance[o] for o in ("a.com", "b.com", "c.com")) < distance["station0.com"]
+
+
 def test_compute_distances_lean_balanced_controls_for_panel_skew(tmp_path):
     """A story covered by 6 left-rated outlets running two wire headlines and 1
     right-rated outlet writing distinctly different wording: with syndication
@@ -686,6 +706,66 @@ def test_split_half_does_not_pass_on_a_handful_of_outlets():
         stable = {f"o{i}": 0.1 + 0.05 * i for i in range(n)}
         result = validate_split_half(_split_half_rows(stable), seed=1)
         assert result == {"rho": pytest.approx(1.0), "n_outlets": n, "gate_pass": passes}
+
+
+def test_split_half_counts_only_outlets_with_ten_headlines_in_both_halves():
+    """20 stories make two halves of 10. An outlet that missed one story has 9
+    headlines in one half and is left out."""
+    rows = _split_half_rows({f"o{i}": 0.1 + 0.05 * i for i in range(10)}, n_events=20)
+    rows = [r for r in rows if not (r["outlet"] == "o0" and r["event_id"] == 7)]
+    assert validate_split_half(rows, seed=1)["n_outlets"] == 9
+
+
+def test_widely_covered_stories_count_for_more_in_an_outlets_average():
+    """Weights are the outlet count of each story: (9 * 0.2 + 1 * 0.8) / 10 = 0.26.
+    The same weights apply to the mean of each camp."""
+    rows = [
+        {"article_id": 1, "event_id": 1, "outlet": "cnn.com", "distance": 0.2, "event_outlets": 9},
+        {"article_id": 2, "event_id": 2, "outlet": "cnn.com", "distance": 0.8, "event_outlets": 1},
+    ]
+    assert aggregate_outlets(rows, n_boot=10)[0]["mean_distance"] == pytest.approx(0.26)
+    assert lean_breakdown(rows, n_boot=10)["groups"]["left"]["mean_distance"] == pytest.approx(0.26)
+
+
+def test_panel_spectrum_places_the_panel_on_the_side_that_has_the_coverage():
+    """-2 is left and +2 is right: three votes for a left outlet and one for a
+    right outlet average to (3 * -2 + 1 * 2) / 4 = -1."""
+    rows = [{"outlet": "huffpost.com", "event_outlets": 3}, {"outlet": "breitbart.com", "event_outlets": 1}]
+    assert [PANEL_LEAN5[r["outlet"]] for r in rows] == ["left", "right"]
+    spectrum = panel_spectrum(rows)
+    assert spectrum["mean_ordinal"] == -1.0
+    assert spectrum["by_category"]["left"]["weighted_share"] == 0.75
+
+
+def test_regional_impact_counts_stories_where_most_outlets_are_unrated():
+    stories = {
+        1: ["cnn.com", "wtnh.com", "kvoa.com"],  # 2 of 3 unrated: majority
+        2: ["cnn.com", "foxnews.com", "wtnh.com"],  # 1 of 3
+        3: ["cnn.com", "wtnh.com"],  # exactly half is not a majority
+        4: ["cnn.com", "foxnews.com"],
+    }
+    rows = [
+        {"event_id": e, "outlet": o, "distance": 0.4 if o in PANEL_LEAN5 else 0.7}
+        for e, outlets in stories.items() for o in outlets
+    ]
+    impact = regional_impact(rows)
+    assert (impact["events_total"], impact["events_unrated_majority"]) == (4, 1)
+    assert (impact["mean_drift_rated"], impact["mean_drift_unrated"]) == (0.4, 0.7)
+    assert (impact["n_unrated"], impact["n_total"], impact["n_unrated_outlets"]) == (4, 10, 2)
+
+
+def test_planted_gate_separates_a_copier_from_an_unrelated_headline():
+    """Hand-checkable centroid: when every member prints the same headline, the
+    copier sits at distance 0 and a headline without shared words at 1."""
+    titles = {1: "Senate approves climate package", 2: "Zoo hosts jumbo picnic"}
+    data = {
+        "articles": [{"event_id": e, "title": t, "distance": 0.5} for e, t in titles.items() for _ in range(3)],
+        "events": [{"event_id": e, "consensus_headline": t} for e, t in titles.items()],
+    }
+    result = validate_planted(data)
+    assert result["copier_mean"] == pytest.approx(0.0, abs=1e-9)
+    assert result["noise_mean"] == pytest.approx(1.0, abs=1e-9)
+    assert result["gate_pass"] is True
 
 
 def test_planted_gate_memory_does_not_grow_with_the_vocabulary():

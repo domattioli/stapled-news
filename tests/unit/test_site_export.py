@@ -74,6 +74,20 @@ def test_unscored_synthetic_run_is_refused_with_a_usable_command(tmp_path):
     assert not list((tmp_path / "site").glob("*.html"))
 
 
+def test_report_lists_the_most_reliable_outlet_first(tmp_path):
+    conn, run_id = _run_db(tmp_path, ["middle.com", "best.com", "worst.com"])
+    for name, reliability in (("middle.com", 0.6), ("best.com", 0.9), ("worst.com", 0.2)):
+        conn.execute(
+            "UPDATE run_outlet_result SET est_reliability = ? "
+            "WHERE outlet_id = (SELECT id FROM outlet WHERE name = ?)", (reliability, name),
+        )
+    page, data = _export(tmp_path, conn, run_id)
+    assert [o["name"] for o in data["outlets"]] == ["best.com", "middle.com", "worst.com"]
+    table = page[page.index("Outlet"):]
+    positions = [table.rindex(name) for name in ("best.com", "middle.com", "worst.com")]
+    assert positions == sorted(positions)
+
+
 def test_report_rounds_confidence_to_the_nearest_percent(tmp_path):
     """0.57 * 100 is 56.99999999999999 in floating point."""
     page, data = _export(tmp_path, *_run_db(tmp_path, ["a.com"], confidence=0.57))
