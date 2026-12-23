@@ -96,7 +96,7 @@ def iter_remote_lines(
 
             # Split records: quoted (RFC 4180) or plain newline split
             if quoting:
-                records = _split_quoted_records(buffer)
+                records = _split_quoted_records(buffer, delimiter)
             else:
                 records = _split_plain_records(buffer)
             buffer = records[-1]  # Last element is incomplete record
@@ -214,7 +214,7 @@ def _fetch_header(url: str, delimiter: str) -> list[str] | None:
         if e.code == 416:  # the file is empty now
             return None
         raise
-    for record in _split_quoted_records(chunk.decode("latin-1")):
+    for record in _split_quoted_records(chunk.decode("latin-1"), delimiter):
         if record.strip("\r"):
             return _parse_header(_decode_record(record), delimiter)
     return None
@@ -301,10 +301,12 @@ def _decode_record(raw: str) -> str:
     return raw.encode("latin-1").decode("utf-8", errors="replace")
 
 
-def _split_quoted_records(text: str) -> list[str]:
+def _split_quoted_records(text: str, delimiter: str = ",") -> list[str]:
     """
     Split CSV text on newlines that fall OUTSIDE quotes (RFC 4180).
-    Track quote parity: toggle in_quotes on '"' (but '""' inside quotes = two toggles → net unchanged).
+    As in the csv module, a quote opens a quoted field only at the start of the
+    field. Elsewhere it is an ordinary character (5" pipe) and must not hide the
+    newlines after it. Inside quotes, '""' is an escaped quote.
 
     Returns list where last element is the incomplete trailing record.
     """
@@ -322,9 +324,11 @@ def _split_quoted_records(text: str) -> list[str]:
                 current += '""'
                 i += 2
                 continue
-            else:
-                in_quotes = not in_quotes
-                current += char
+            if in_quotes:
+                in_quotes = False
+            elif i == 0 or text[i - 1] in (delimiter, "\n"):
+                in_quotes = True
+            current += char
         elif char == '\n' and not in_quotes:
             # Record boundary
             records.append(current)

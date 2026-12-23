@@ -312,6 +312,34 @@ def test_byte_order_mark_is_not_part_of_the_first_column_name(site, conn):
 FNN_ROWS = [(f"http://www.site{i % 3}.com/{i}", f"Headline {i}") for i in range(7)]
 
 
+def test_stray_quote_does_not_swallow_the_rows_after_it(site, conn):
+    """The rest of the file became one bad record: 1 of 200 rows, below the threshold."""
+    rows = [[str(i), f"Story {i}"] for i in range(200)]
+    rows[150][1] = 'Screen of 5" is enough'
+    site.body = ("id,title\n" + "".join(f"{a},{b}\n" for a, b in rows)).encode()
+    assert _read(site, conn, batch_bytes=500) == _dicts(rows)
+
+
+@pytest.mark.parametrize("delimiter", [",", "\t"])
+@pytest.mark.parametrize("seed", range(3))
+def test_records_are_the_ones_the_csv_module_reads(site, conn, seed, delimiter):
+    """Any mix of quotes, delimiters and line breaks, well-formed or not."""
+    rng = random.Random(seed)
+    text = "".join(
+        rng.choice(['"', '""', delimiter, "\n", " ", "a", "b"]) for _ in range(30_000)
+    )
+    text = f"id{delimiter}title\n" + re.sub(r"\n{2,}", "\n", text) + '"\n1' + delimiter + "end\n"
+    expected = [
+        [v.strip() for v in row]
+        for row in csv.reader(io.StringIO(text, newline=""), delimiter=delimiter)
+        if len(row) == 2
+    ]
+    site.body = text.encode()
+    got = _read(site, conn, batch_bytes=700, malformed_threshold=1.0, delimiter=delimiter)
+    assert len(got) > 100
+    assert got == _dicts(expected[1:])
+
+
 def _titles(conn):
     return [r[0] for r in conn.execute("SELECT title FROM article ORDER BY id")]
 
