@@ -1,6 +1,7 @@
 """Unit tests for consensus distance analysis module."""
 
 import json
+import sqlite3
 
 import numpy as np
 
@@ -10,6 +11,8 @@ from stapled.analyze.consensus_distance import (
     build_event_vectors,
     compute_distances,
     validate_planted,
+    validate_split_half,
+    weekly_series,
 )
 from stapled.db import connect
 from stapled.experiments import e7_consensus
@@ -520,3 +523,65 @@ def test_compute_distances_lean_balanced_controls_for_panel_skew(tmp_path):
     )
 
     conn.close()
+
+
+def test_weekly_series_handles_more_articles_than_sqlite_variables(tmp_path):
+    """The analyzed corpus outgrows SQLite's bound-variable cap, so the date
+    lookup must not bind one variable per article. first_seen, when present,
+    still wins over published_at on both sides of a chunk boundary."""
+    conn = connect(str(tmp_path / "weekly.db"))
+    conn.execute("INSERT INTO outlet (id, name) VALUES (1, 'a.example')")
+    n = 2000
+    conn.executemany(
+        "INSERT INTO article (id, outlet_id, url, title, body, published_at, ingest_status) "
+        "VALUES (?, 1, ?, 't', 'b', '2024-01-03', 'ok')",
+        [(i, f"u{i}") for i in range(1, n + 1)],
+    )
+    conn.executemany(
+        "INSERT INTO fp_article_meta (url, outlet, section, first_seen, last_seen) "
+        "VALUES (?, 'a.example', 's', '2024-01-10T00:00:00', '2024-01-10T00:00:00')",
+        [(f"u{i}",) for i in range(1, n + 1, 2)],
+    )
+    conn.setlimit(sqlite3.SQLITE_LIMIT_VARIABLE_NUMBER, 999)
+    rows = [
+        {"article_id": i, "outlet": "a.example", "event_id": 1, "distance": 0.25 if i % 2 else 0.75}
+        for i in range(1, n + 1)
+    ]
+
+    series = weekly_series(conn, rows)
+
+    assert series == {
+        "a.example": [
+            {"week": "2024-W01", "mean_distance": 0.75, "n_articles": n // 2},
+            {"week": "2024-W02", "mean_distance": 0.25, "n_articles": n // 2},
+        ]
+    }
+    conn.close()
+
+
+def _split_half_rows(outlet_means, n_events=40, noise=0.0, seed=0):
+    rng = np.random.default_rng(seed)
+    return [
+        {"article_id": i, "outlet": o, "event_id": e, "distance": m + noise * rng.normal()}
+        for i, (e, (o, m)) in enumerate(
+            (e, om) for e in range(n_events) for om in outlet_means.items()
+        )
+    ]
+
+
+def test_split_half_separates_stable_from_random_rankings():
+    """Outlets with a real, stable order pass the gate; outlets that differ only
+    by noise do not pass more often than chance allows."""
+    stable = {f"o{i}": 0.1 + 0.05 * i for i in range(12)}
+    result = validate_split_half(_split_half_rows(stable, noise=0.02), seed=1)
+    assert result["n_outlets"] == 12
+    assert result["rho"] > 0.9
+    assert result["gate_pass"] is True
+
+    flat = {f"o{i}": 0.5 for i in range(12)}
+    rhos = [
+        validate_split_half(_split_half_rows(flat, noise=0.05, seed=s), seed=s)["rho"]
+        for s in range(40)
+    ]
+    assert abs(np.mean(rhos)) < 0.2
+    assert np.mean([r >= 0.6 for r in rhos]) < 0.15

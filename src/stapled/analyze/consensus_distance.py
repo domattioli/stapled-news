@@ -291,6 +291,23 @@ def aggregate_outlets(
     return results
 
 
+def _select_in_chunks(
+    conn: sqlite3.Connection, columns: str, table: str, key: str, values, chunk_size: int = 900
+) -> list:
+    """SELECT rows whose `key` is in `values`, a chunk at a time. SQLite caps the
+    bound variables per statement (999 before 3.32, 32,766 by default since), and
+    the analyzed corpus is larger than that."""
+    values = list(values)
+    rows = []
+    for i in range(0, len(values), chunk_size):
+        chunk = values[i : i + chunk_size]
+        marks = ",".join("?" * len(chunk))
+        rows.extend(
+            conn.execute(f"SELECT {columns} FROM {table} WHERE {key} IN ({marks})", chunk).fetchall()
+        )
+    return rows
+
+
 def weekly_series(
     conn: sqlite3.Connection,
     article_rows: list[dict],
@@ -314,31 +331,22 @@ def weekly_series(
     # Try fp_article_meta first (for frontpage data), fall back to article.published_at
     article_first_seen = {}
 
-    article_ids = tuple(row["article_id"] for row in article_rows)
+    article_ids = [row["article_id"] for row in article_rows]
     if not article_ids:
         return {}
 
     # Get URLs from article table
-    cursor = conn.execute(
-        "SELECT id, url, published_at FROM article WHERE id IN ({})".format(
-            ",".join("?" * len(article_ids))
-        ),
-        article_ids,
-    )
-    article_data = {row[0]: (row[1], row[2]) for row in cursor.fetchall()}
+    article_data = {
+        row[0]: (row[1], row[2])
+        for row in _select_in_chunks(conn, "id, url, published_at", "article", "id", article_ids)
+    }
 
     # Try to get first_seen from fp_article_meta
-    urls = tuple(v[0] for v in article_data.values())
-    if urls:
-        cursor = conn.execute(
-            "SELECT url, first_seen FROM fp_article_meta WHERE url IN ({})".format(
-                ",".join("?" * len(urls))
-            ),
-            urls,
-        )
-        fp_meta = {row[0]: row[1] for row in cursor.fetchall()}
-    else:
-        fp_meta = {}
+    urls = [v[0] for v in article_data.values()]
+    fp_meta = {
+        row[0]: row[1]
+        for row in _select_in_chunks(conn, "url, first_seen", "fp_article_meta", "url", urls)
+    }
 
     # Build article_first_seen using fp_meta if available, else published_at
     for article_id, (url, published_at) in article_data.items():
@@ -481,7 +489,6 @@ def validate_planted(data_dict: dict) -> dict:
 
 
 def validate_split_half(
-    conn: sqlite3.Connection,
     article_rows: list[dict],
     seed: int = 42,
 ) -> dict:
@@ -493,7 +500,6 @@ def validate_split_half(
     Reports Spearman ρ and passes if ρ >= 0.6.
 
     Args:
-        conn: SQLite connection
         article_rows: Output "articles" from compute_distances
         seed: Random seed for reproducible split
 
@@ -506,45 +512,8 @@ def validate_split_half(
     """
     from scipy.stats import spearmanr
 
-    # Get event_id -> ISO week for each article
-    article_week = {}
-
-    article_ids = tuple(row["article_id"] for row in article_rows)
-    if not article_ids:
+    if not article_rows:
         return {"rho": 0.0, "n_outlets": 0, "gate_pass": False}
-
-    # Get URLs and published_at from article table
-    cursor = conn.execute(
-        "SELECT id, url, published_at FROM article WHERE id IN ({})".format(
-            ",".join("?" * len(article_ids))
-        ),
-        article_ids,
-    )
-    article_data = {row[0]: (row[1], row[2]) for row in cursor.fetchall()}
-
-    # Try to get first_seen from fp_article_meta
-    urls = tuple(v[0] for v in article_data.values())
-    if urls:
-        cursor = conn.execute(
-            "SELECT url, first_seen FROM fp_article_meta WHERE url IN ({})".format(
-                ",".join("?" * len(urls))
-            ),
-            urls,
-        )
-        fp_meta = {row[0]: row[1] for row in cursor.fetchall()}
-    else:
-        fp_meta = {}
-
-    # Build article_week using fp_meta if available, else published_at
-    for article_id, (url, published_at) in article_data.items():
-        ts = fp_meta.get(url) or published_at
-        if ts:
-            try:
-                dt = datetime.fromisoformat(ts)
-                iso_week = dt.strftime("%G-W%V")
-                article_week[article_id] = iso_week
-            except (ValueError, AttributeError):
-                pass
 
     # Extract unique events and randomly split them
     unique_events = {row["event_id"] for row in article_rows}

@@ -119,7 +119,7 @@ def run(config: dict, seed: int, out_dir: str) -> dict:
 
         # Validation gates
         v1_validation = validate_planted(data_dict)
-        v2_validation = validate_split_half(conn, article_rows, seed=seed)
+        v2_validation = validate_split_half(article_rows, seed=seed)
 
         # Write outputs
         out_path = Path(out_dir)
