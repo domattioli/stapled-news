@@ -67,21 +67,11 @@ def align_incremental(
     vocab_frozen = vocab_cursor.fetchone()[0] > 0
 
     if vocab_frozen:
-        # Load frozen vocab and IDF values
-        vocab_rows = conn.execute("SELECT term, idx, idf FROM tfidf_vocab ORDER BY idx").fetchall()
-        # Handle both Row and tuple returns
-        if vocab_rows and hasattr(vocab_rows[0], 'keys'):
-            # Row factory enabled
-            vocab_dict = {row['term']: row['idx'] for row in vocab_rows}
-            idf_dict = {row['term']: row['idf'] for row in vocab_rows}
-        else:
-            # Regular tuples
-            vocab_dict = {row[0]: row[1] for row in vocab_rows}
-            idf_dict = {row[0]: row[2] for row in vocab_rows}
-        n_features = max(v for v in vocab_dict.values()) + 1 if vocab_dict else 0
-
         # Vectorize new claims using frozen vocab
-        new_vectors = _vectorize_frozen_claims(claim_texts, vocab_dict, idf_dict, n_features)
+        vocab_rows = conn.execute("SELECT term, idx, idf FROM tfidf_vocab ORDER BY idx").fetchall()
+        tfidf = _vectorizer(vocabulary={row[0]: row[1] for row in vocab_rows})
+        tfidf.idf_ = np.array([row[2] for row in vocab_rows])
+        new_vectors = tfidf.transform(claim_texts).toarray()
 
         # Load existing centroids
         centroid_rows = conn.execute(
@@ -123,9 +113,7 @@ def align_incremental(
                 )
     else:
         # First batch: fit vocab and create events
-        tfidf = TfidfVectorizer(
-            max_features=5000, stop_words="english", ngram_range=(1, 2)
-        )
+        tfidf = _vectorizer(max_features=5000)
         tfidf_matrix = tfidf.fit_transform(claim_texts)
 
         # Store vocab (convert numpy int64 to Python int)
@@ -190,40 +178,12 @@ def _normalize_claim_text(actor: str, action: str, obj: str, title: str) -> str:
     return " ".join(parts)
 
 
-def _vectorize_frozen_claims(
-    texts: list[str], vocab: dict[str, int], idf_dict: dict[str, float], n_features: int
-) -> np.ndarray:
-    """Vectorize texts using frozen vocab (unigrams + bigrams)."""
-    vectors = []
-
-    for text in texts:
-        vec = np.zeros(n_features)
-        # Simple bigram tokenization
-        tokens = text.split()
-
-        # Add unigrams
-        for token in tokens:
-            if token in vocab:
-                idx = vocab[token]
-                idf = idf_dict[token]
-                vec[idx] += idf
-
-        # Add bigrams
-        for i in range(len(tokens) - 1):
-            bigram = tokens[i] + " " + tokens[i + 1]
-            if bigram in vocab:
-                idx = vocab[bigram]
-                idf = idf_dict[bigram]
-                vec[idx] += idf
-
-        # L2 normalize
-        norm = np.linalg.norm(vec)
-        if norm > 0:
-            vec /= norm
-
-        vectors.append(vec)
-
-    return np.array(vectors)
+def _vectorizer(**kwargs) -> TfidfVectorizer:
+    """
+    Vectorizer for claim texts. Fitting the vocab and applying the frozen one must
+    split text the same way, so both build it here.
+    """
+    return TfidfVectorizer(stop_words="english", ngram_range=(1, 2), **kwargs)
 
 
 def _cosine_similarity(vec: np.ndarray, matrix: np.ndarray) -> np.ndarray:

@@ -1,5 +1,10 @@
 """Tests for incremental alignment."""
 
+import json
+
+import numpy as np
+import pytest
+
 from stapled.db import connect
 from stapled.infer.align_incremental import align_incremental
 
@@ -115,3 +120,56 @@ def test_align_incremental_empty_claims(tmp_path):
     assert result["events_created"] == 0
     assert result["claims_aligned"] == 0
     assert result["claims_unaligned"] == 0
+
+
+def _add_claims(conn, headlines):
+    """One outlet, article and claim per headline; returns the claim ids."""
+    claim_ids = []
+    for headline in headlines:
+        n = conn.execute("SELECT COUNT(*) FROM outlet").fetchone()[0]
+        outlet_id = conn.execute("INSERT INTO outlet (name) VALUES (?)", (f"outlet {n}",)).lastrowid
+        article_id = conn.execute(
+            "INSERT INTO article (outlet_id, url, title) VALUES (?, ?, ?)",
+            (outlet_id, f"http://ex.com/{n}", headline),
+        ).lastrowid
+        claim_ids.append(
+            conn.execute("INSERT INTO claim (article_id) VALUES (?)", (article_id,)).lastrowid
+        )
+    conn.commit()
+    return claim_ids
+
+
+def _event_of(conn, claim_id):
+    return conn.execute("SELECT event_id FROM claim WHERE id = ?", (claim_id,)).fetchone()[0]
+
+
+def _centroid(conn, event_id):
+    """Stored centroid as a dense vector."""
+    stored = json.loads(
+        conn.execute("SELECT vec_json FROM event_centroid WHERE event_id = ?", (event_id,)).fetchone()[0]
+    )
+    size = conn.execute("SELECT COUNT(*) FROM tfidf_vocab").fetchone()[0]
+    vec = np.zeros(size)
+    for idx, weight in stored.items() if isinstance(stored, dict) else enumerate(stored):
+        vec[int(idx)] = weight
+    return vec
+
+
+FIRST_BATCH = [
+    "Senate passes the infrastructure bill, sending it to Biden",
+    "Supreme Court hears arguments on abortion-pill access",
+    'Trump: "Tariffs on China will rise"',
+]
+
+
+def test_frozen_vocab_vectorizes_a_headline_as_the_first_batch_did():
+    """Quotes, colons and hyphens stay attached to words when text is split on spaces."""
+    conn = connect(":memory:")
+    align_incremental(conn, _add_claims(conn, FIRST_BATCH))
+    first = {tuple(_centroid(conn, e[0])) for e in conn.execute("SELECT event_id FROM event_centroid")}
+    # A threshold nothing reaches makes the second batch store its own vectors
+    repeated = _add_claims(conn, FIRST_BATCH)
+    align_incremental(conn, repeated, similarity_threshold=2.0)
+    for claim_id in repeated:
+        vec = _centroid(conn, _event_of(conn, claim_id))
+        assert max(np.dot(vec, other) for other in first) == pytest.approx(1.0)
