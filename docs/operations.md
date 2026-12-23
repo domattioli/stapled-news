@@ -6,7 +6,7 @@ Infer latent truth from multi-outlet news coverage via statistical inference. It
 
 ## CI
 
-One minimal lane (`.github/workflows/ci.yml`): ruff lint and pytest on PRs and on development and main, plus the consensus regression check (`test_consensus.js`) as a warn-first step. Scheduled jobs: `fetch-us-news.yml` (daily corpus accrual on development only) and `pages.yml` (deploy `docs/` to GitHub Pages on main).
+One minimal lane (`.github/workflows/ci.yml`): ruff lint and pytest on PRs and on development and main, plus the consensus regression check (`test_consensus.js`) and the extension rule tests (`extension/test/`). All of them block. Scheduled jobs: `fetch-us-news.yml` (daily corpus accrual on development only) and `pages.yml` (deploy `docs/` to GitHub Pages on main).
 
 ## Corpus store
 
