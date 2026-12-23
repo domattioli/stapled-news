@@ -6,6 +6,15 @@ from datetime import UTC, datetime
 
 import numpy as np
 
+# Starting value for every outlet's sensitivity and specificity. Above 0.5, so
+# state 1 keeps the meaning "outlets that report it are usually right".
+INIT_ACCURACY = 0.7
+
+# Weight of that starting value in the M-step, in pseudo-observations. Without it
+# a handful of early events fixes an outlet's parameters at 0 or 1, or swaps the
+# two states, and the stream cannot recover.
+PRIOR_STRENGTH = 5.0
+
 
 class OnlineEM:
     """Online EM with Robbins-Monro step size."""
@@ -32,8 +41,8 @@ class OnlineEM:
         self.dedup_voting = dedup_voting
 
         # Initialize parameters: uninformative 0.7 if no prior
-        self.sens = {o: 0.7 for o in outlet_ids}
-        self.spec = {o: 0.7 for o in outlet_ids}
+        self.sens = {o: INIT_ACCURACY for o in outlet_ids}
+        self.spec = {o: INIT_ACCURACY for o in outlet_ids}
         self.exp_tp = {o: 0.0 for o in outlet_ids}
         self.exp_fp = {o: 0.0 for o in outlet_ids}
         self.exp_tn = {o: 0.0 for o in outlet_ids}
@@ -107,15 +116,15 @@ class OnlineEM:
         for o in outlet_ids:
             if o not in self.sens:
                 self.outlet_ids.append(o)
-                self.sens[o] = 0.7
-                self.spec[o] = 0.7
+                self.sens[o] = INIT_ACCURACY
+                self.spec[o] = INIT_ACCURACY
                 self.exp_tp[o] = 0.0
                 self.exp_fp[o] = 0.0
                 self.exp_tn[o] = 0.0
                 self.exp_fn[o] = 0.0
                 self.n_obs[o] = 0
                 if hasattr(self, "_prev_sens"):
-                    self._prev_sens[o] = 0.7
+                    self._prev_sens[o] = INIT_ACCURACY
 
     def e_step_batch(self, events):
         """
@@ -228,8 +237,6 @@ class OnlineEM:
 
         posteriors = {}
         batch_stats = {o: {
-            "sens": self.sens[o],
-            "spec": self.spec[o],
             "exp_tp": 0.0,
             "exp_fp": 0.0,
             "exp_tn": 0.0,
@@ -267,8 +274,6 @@ class OnlineEM:
             for o in claim_outlets:
                 if o not in batch_stats:
                     batch_stats[o] = {
-                        "sens": self.sens[o],
-                        "spec": self.spec[o],
                         "exp_tp": 0.0,
                         "exp_fp": 0.0,
                         "exp_tn": 0.0,
@@ -405,7 +410,7 @@ class OnlineEM:
         Accumulate batch statistics with Robbins-Monro step size.
 
         Args:
-            batch_stats: {outlet_id → {sens, spec, exp_tp, exp_fp, exp_tn, exp_fn, n_obs}}
+            batch_stats: {outlet_id → {exp_tp, exp_fp, exp_tn, exp_fn, n_obs}}
             t: Batch index (0-indexed)
         """
         # Robbins-Monro: γ_t = (t+2)**-0.6
@@ -418,10 +423,6 @@ class OnlineEM:
                 continue
 
             stats = batch_stats[outlet_id]
-
-            # Update sens/spec
-            self.sens[outlet_id] = (1 - gamma) * self.sens[outlet_id] + gamma * stats["sens"]
-            self.spec[outlet_id] = (1 - gamma) * self.spec[outlet_id] + gamma * stats["spec"]
 
             # Update expected confusion matrix counts
             self.exp_tp[outlet_id] = (1 - gamma) * self.exp_tp[outlet_id] + gamma * stats["exp_tp"]
@@ -465,6 +466,8 @@ class OnlineEM:
                 snapshot_rows,
             )
 
+        self._m_step(gamma)
+
         # Update prior
         self.pi = np.clip(self.pi, 0.01, 0.99)
 
@@ -485,6 +488,25 @@ class OnlineEM:
         )
 
         self.conn.commit()
+
+    def _m_step(self, gamma: float) -> None:
+        """
+        Re-estimate the sens/spec that the next E-step uses.
+
+        The accumulated counts are a decayed average over batches, so they stand
+        for about counts / gamma real observations. PRIOR_STRENGTH observations at
+        INIT_ACCURACY are therefore worth PRIOR_STRENGTH * gamma here, and their
+        influence vanishes as the stream grows. params() reports the unsmoothed
+        ratios.
+        """
+        prior = PRIOR_STRENGTH * gamma
+        for o in self.outlet_ids:
+            tp, fn = self.exp_tp[o], self.exp_fn[o]
+            tn, fp = self.exp_tn[o], self.exp_fp[o]
+            sens = (tp + prior * INIT_ACCURACY) / (tp + fn + prior)
+            spec = (tn + prior * INIT_ACCURACY) / (tn + fp + prior)
+            self.sens[o] = float(np.clip(sens, 0.01, 0.99))
+            self.spec[o] = float(np.clip(spec, 0.01, 0.99))
 
     def params(self) -> dict[int, dict[str, float]]:
         """
