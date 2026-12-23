@@ -137,9 +137,6 @@ def load_fakenewsnet(
         }
 
         for batch_rows in iter_remote_lines(url, batch_bytes, conn, malformed_threshold=0.05):
-            if limit and rows_loaded >= limit:
-                break
-
             for row in batch_rows:
                 if limit and rows_loaded >= limit:
                     break
@@ -201,6 +198,11 @@ def load_fakenewsnet(
                 rows_loaded += 1
 
             conn.commit()
+
+            # Leave before the generator moves the cursor past this batch: the next
+            # run reads its remaining rows, and the unique key skips stored ones.
+            if limit and rows_loaded >= limit:
+                break
 
         counts["outlets_created"] += outlets_created_for_source
 

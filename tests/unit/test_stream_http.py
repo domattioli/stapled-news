@@ -11,6 +11,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import pytest
 
 from stapled.db import connect
+from stapled.ingest import fakenewsnet, uci
 from stapled.ingest.stream import iter_remote_lines
 
 
@@ -306,3 +307,42 @@ def test_byte_order_mark_is_not_part_of_the_first_column_name(site, conn):
     site.etag, site.body = '"v1"', b"\xef\xbb\xbf" + _csv(OLD)
     first = _read(site, conn, max_batches=2)
     assert first + _read(site, conn) == _dicts(OLD)
+
+
+FNN_ROWS = [(f"http://www.site{i % 3}.com/{i}", f"Headline {i}") for i in range(7)]
+
+
+def _titles(conn):
+    return [r[0] for r in conn.execute("SELECT title FROM article ORDER BY id")]
+
+
+@pytest.mark.parametrize("batch_bytes", [1, 100, 100_000])
+def test_fakenewsnet_limit_leaves_the_rest_for_the_next_run(
+    site, conn, monkeypatch, batch_bytes
+):
+    site.body = b"news_url,title\n" + b"".join(f"{u},{t}\n".encode() for u, t in FNN_ROWS)
+    monkeypatch.setattr(fakenewsnet, "FNN_SOURCES", [("politifact_real", "real", site.url)])
+    titles = [t for _, t in FNN_ROWS]
+
+    counts = fakenewsnet.load_fakenewsnet(conn, batch_bytes, limit=2)
+    assert _titles(conn) == titles[:2]
+    assert counts["articles_loaded"] == 2
+
+    counts = fakenewsnet.load_fakenewsnet(conn, batch_bytes)
+    assert _titles(conn) == titles
+    assert counts["articles_loaded"] == 5
+
+
+@pytest.mark.parametrize("batch_bytes", [1, 100, 100_000])
+def test_uci_limit_leaves_the_rest_for_the_next_run(site, conn, monkeypatch, batch_bytes):
+    titles = [f"Headline {i}" for i in range(7)]
+    site.body = "".join(
+        f"{i}\t{t}\thttp://site{i}.com/a\tPub\tb\tstory{i}\tsite{i}.com\t1609459200000\n"
+        for i, t in enumerate(titles)
+    ).encode()
+    monkeypatch.setattr(uci, "UCI_URL", site.url)
+
+    uci.load_uci(conn, batch_bytes, limit=2)
+    assert _titles(conn) == titles[:2]
+    uci.load_uci(conn, batch_bytes)
+    assert _titles(conn) == titles
