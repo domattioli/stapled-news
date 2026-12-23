@@ -297,6 +297,47 @@ def test_source_without_one_valid_row_is_not_marked_done(site, conn):
     assert _read(site, conn) == _dicts(OLD)
 
 
+def _with_bad_rows(n, bad):
+    """n records with ids 0..n-1; those in bad have a field too many."""
+    return b"id,title\n" + b"".join(
+        f"{i},title {i}{',extra' if i in bad else ''}\n".encode() for i in range(n)
+    )
+
+
+def test_one_bad_row_in_a_resumed_tail_does_not_block_the_file(site, conn):
+    """1 of the last 10 rows is bad, 2 of 1,000 in the file: far below the 1% limit."""
+    site.body = _with_bad_rows(1000, {500, 995})
+    site.cut = site.body.index(b"\n990,") + 3
+    with pytest.raises(ConnectionError):
+        _read(site, conn, batch_bytes=2000)
+    site.cut = None
+
+    tail = _read(site, conn, batch_bytes=2000)
+    assert tail[-1] == {"id": "999", "title": "title 999"}
+    assert _cursor(conn)[2:] == (998, 1)
+
+
+@pytest.mark.parametrize("batch_bytes", [1, 2000, 10**6])
+@pytest.mark.parametrize("cut_at", [None, 300, 900])
+def test_damaged_file_is_reported_by_every_run(site, conn, batch_bytes, cut_at):
+    """5% bad rows. The rows after the cursor alone, or none, would look acceptable."""
+    site.body, site.etag = _with_bad_rows(1000, range(0, 1000, 20)), '"damaged"'
+    if cut_at:
+        site.cut = site.body.index(f"\n{cut_at},".encode()) + 3
+        with pytest.raises((ConnectionError, RuntimeError)):
+            _read(site, conn, batch_bytes)
+        site.cut = None
+    for _ in range(3):
+        with pytest.raises(RuntimeError, match="Malformed record rate 5.00%"):
+            _read(site, conn, batch_bytes)
+        assert _cursor(conn)[3] == 0
+
+    # A repaired version starts with a clean record.
+    site.body, site.etag = _with_bad_rows(1010, ()), '"repaired"'
+    assert len(_read(site, conn, batch_bytes)) == 1010
+    assert _cursor(conn)[2:] == (1010, 1)
+
+
 def test_blank_lines_are_not_malformed_records(site, conn):
     site.body = b"\n" + _csv(OLD) + b"\n\r\n\n"
     assert _read(site, conn) == _dicts(OLD)

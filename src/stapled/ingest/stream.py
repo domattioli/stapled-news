@@ -52,6 +52,11 @@ def iter_remote_lines(
         etag = None
         rows_ingested = 0
 
+    stored = conn.execute(
+        "SELECT rows_malformed FROM source_malformed WHERE cursor_id = ?", (cursor_id,)
+    ).fetchone()
+    malformed_count = stored[0] if stored else 0
+
     headers = fieldnames if fieldnames else None
 
     # On resume (byte_offset > 0), fetch header from byte 0 to initialize headers
@@ -60,6 +65,7 @@ def iter_remote_lines(
 
     response, start = _open_at(url, byte_offset, etag)
     if response is None:
+        _check_malformed(malformed_count, rows_ingested, malformed_threshold)
         _mark_done(conn, cursor_id)
         return
     if start != byte_offset:
@@ -68,8 +74,9 @@ def iter_remote_lines(
         # rows in both versions are yielded again and must be keyed by URL.
         byte_offset = 0
         rows_ingested = 0
+        malformed_count = 0
         headers = fieldnames if fieldnames else None
-        _update_cursor(conn, cursor_id, 0, None, 0)
+        _update_cursor(conn, cursor_id, 0, None, 0, 0)
     elif byte_offset > 0 and headers is None:
         response.close()
         raise RuntimeError(f"cannot resume {url} at byte {byte_offset}: no header at byte 0")
@@ -84,8 +91,6 @@ def iter_remote_lines(
         batch_rows = []
         batch_byte_count = 0
         consumed_bytes = 0  # Track exact file bytes consumed from all complete records
-        malformed_count = 0
-        total_records = 0
         received = byte_offset  # File position reached, complete record or not
 
         for chunk in iter(lambda: response.read(8192), b""):
@@ -130,7 +135,6 @@ def iter_remote_lines(
                         batch_rows.append(row_dict)
                         batch_byte_count += record_bytes
                         rows_ingested += 1
-                        total_records += 1
                     else:
                         malformed_count += 1
                 except Exception:  # noqa: BLE001 - tolerate malformed records
@@ -142,7 +146,9 @@ def iter_remote_lines(
                 if batch_byte_count >= batch_bytes and batch_rows:
                     yield batch_rows
                     byte_offset += consumed_bytes
-                    _update_cursor(conn, cursor_id, byte_offset, new_etag, rows_ingested)
+                    _update_cursor(
+                        conn, cursor_id, byte_offset, new_etag, rows_ingested, malformed_count
+                    )
                     batch_rows = []
                     batch_byte_count = 0
                     consumed_bytes = 0
@@ -170,7 +176,6 @@ def iter_remote_lines(
                     row_dict = dict(zip(headers, values))
                     batch_rows.append(row_dict)
                     rows_ingested += 1
-                    total_records += 1
                 else:
                     malformed_count += 1
             except Exception:  # noqa: BLE001 - tolerate malformed records and header sniffing failures
@@ -178,22 +183,16 @@ def iter_remote_lines(
 
         # Check malformed rate before the cursor passes the last records, so that
         # the next run reports the same failure instead of an empty success
-        total_records += malformed_count
-        if total_records > 0:
-            malformed_rate = malformed_count / total_records
-            if malformed_rate > malformed_threshold:
-                raise RuntimeError(
-                    f"Malformed record rate {malformed_rate:.2%} exceeds "
-                    f"{malformed_threshold:.0%} threshold "
-                    f"({malformed_count} malformed of {total_records} total records)"
-                )
+        _check_malformed(malformed_count, rows_ingested, malformed_threshold)
 
         # Yield remaining batch; always advance cursor past consumed tail bytes
         if batch_rows:
             yield batch_rows
         if consumed_bytes:
             byte_offset += consumed_bytes
-            _update_cursor(conn, cursor_id, byte_offset, new_etag, rows_ingested)
+            _update_cursor(
+                conn, cursor_id, byte_offset, new_etag, rows_ingested, malformed_count
+            )
 
         # Mark as done only if we've read all bytes
         if not is_complete:
@@ -201,6 +200,16 @@ def iter_remote_lines(
                 f"{url} ended at byte {received} of {total_size}; run again to resume"
             )
         _mark_done(conn, cursor_id)
+
+
+def _check_malformed(malformed: int, valid: int, threshold: float) -> None:
+    """Raise if too many records of the file so far, earlier runs included, are malformed."""
+    total = malformed + valid
+    if total and malformed / total > threshold:
+        raise RuntimeError(
+            f"Malformed record rate {malformed / total:.2%} exceeds {threshold:.0%} threshold "
+            f"({malformed} malformed of {total} total records)"
+        )
 
 
 def _fetch_header(url: str, delimiter: str) -> list[str] | None:
@@ -421,6 +430,8 @@ def _init_cursor(conn: sqlite3.Connection, url: str) -> int:
            VALUES (?, 0, 0, 0, ?)""",
         (url, datetime.now(UTC).replace(tzinfo=None).isoformat()),
     )
+    # The id may have belonged to a cursor that train-stream --reset deleted.
+    conn.execute("DELETE FROM source_malformed WHERE cursor_id = ?", (cursor.lastrowid,))
     conn.commit()
     return cursor.lastrowid
 
@@ -435,9 +446,18 @@ def _mark_done(conn: sqlite3.Connection, cursor_id: int) -> None:
 
 
 def _update_cursor(
-    conn: sqlite3.Connection, cursor_id: int, byte_offset: int, etag: str | None, rows_ingested: int
+    conn: sqlite3.Connection,
+    cursor_id: int,
+    byte_offset: int,
+    etag: str | None,
+    rows_ingested: int,
+    rows_malformed: int,
 ) -> None:
-    """Update cursor with byte_offset, etag, rows_ingested."""
+    """Update cursor with byte_offset, etag and the records counted up to there."""
+    conn.execute(
+        "INSERT OR REPLACE INTO source_malformed (cursor_id, rows_malformed) VALUES (?, ?)",
+        (cursor_id, rows_malformed),
+    )
     conn.execute(
         """UPDATE source_cursor SET byte_offset=?, etag=?, rows_ingested=?, updated_at=?
            WHERE id=?""",
