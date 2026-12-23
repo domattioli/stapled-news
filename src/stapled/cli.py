@@ -823,8 +823,8 @@ def train_stream(
                         conn, outlet_name, feed_url=None, is_synthetic=0
                     )
 
-                # For ISOT, use title as URL if no explicit URL
-                url = row.get("url", f"http://example.com/{outlet_id}/{title[:50].replace(' ', '_')}")
+                # For ISOT, use the whole title as URL if no explicit URL
+                url = row.get("url") or f"http://example.com/{outlet_id}/{title.replace(' ', '_')}"
 
                 # Check if article already exists
                 try:

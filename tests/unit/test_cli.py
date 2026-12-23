@@ -163,3 +163,14 @@ def test_train_stream_reports_rows_as_rows(db, stream):
     assert output["data"]["total_rows"] == 3
     assert output["data"]["batches_processed"] == 2
     assert "source_bytes" not in output["data"]
+
+
+@pytest.mark.parametrize("url", [{}, {"url": ""}], ids=["no-url-column", "empty-url"])
+def test_train_stream_keeps_articles_with_similar_titles(db, stream, url):
+    """Without a URL the title identifies the article, so the whole title has to count."""
+    stem = "Attorney general asks state supreme court to reverse ruling "
+    stream([{"title": stem + end, "text": BODY, **url} for end in ("on convictions", "on elections")])
+
+    _run("train-stream", "--source", "s", "--db", db)
+
+    assert connect(db).execute("SELECT COUNT(*) FROM article").fetchone()[0] == 2
