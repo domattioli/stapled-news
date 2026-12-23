@@ -1,10 +1,20 @@
 """Online EM for streaming Dawid-Skene (Cappé-Moulines)."""
 
 import json
+import math
 import sqlite3
 from datetime import UTC, datetime
 
 import numpy as np
+
+# Starting value for every outlet's sensitivity and specificity. Above 0.5, so
+# state 1 keeps the meaning "outlets that report it are usually right".
+INIT_ACCURACY = 0.7
+
+# Weight of that starting value in the M-step, in pseudo-observations. Without it
+# a handful of early events fixes an outlet's parameters at 0 or 1, or swaps the
+# two states, and the stream cannot recover.
+PRIOR_STRENGTH = 5.0
 
 
 class OnlineEM:
@@ -32,8 +42,8 @@ class OnlineEM:
         self.dedup_voting = dedup_voting
 
         # Initialize parameters: uninformative 0.7 if no prior
-        self.sens = {o: 0.7 for o in outlet_ids}
-        self.spec = {o: 0.7 for o in outlet_ids}
+        self.sens = {o: INIT_ACCURACY for o in outlet_ids}
+        self.spec = {o: INIT_ACCURACY for o in outlet_ids}
         self.exp_tp = {o: 0.0 for o in outlet_ids}
         self.exp_fp = {o: 0.0 for o in outlet_ids}
         self.exp_tn = {o: 0.0 for o in outlet_ids}
@@ -41,6 +51,7 @@ class OnlineEM:
         self.n_obs = {o: 0 for o in outlet_ids}
         self.pi = 0.5
         self.ll_trace = []
+        self.first_step = 0  # step index of this object's batch 0; > 0 after a resume
 
         # Load from em_state if available; create if missing
         if conn:
@@ -65,12 +76,16 @@ class OnlineEM:
     def _load_state(self, conn: sqlite3.Connection) -> None:
         """Load em_state and suffstats from database."""
         try:
-            cursor = conn.execute("SELECT prior_pi, ll_trace_json FROM em_state WHERE id = 1")
+            cursor = conn.execute("SELECT prior_pi, ll_trace_json, batches_seen FROM em_state WHERE id = 1")
             row = cursor.fetchone()
             if row:
                 self.pi = row[0] if row[0] is not None else 0.5
                 if row[1]:
                     self.ll_trace = json.loads(row[1])
+                # Skipped batches leave gaps in the step index, so the last snapshot
+                # can be ahead of the batch count.
+                last_batch = conn.execute("SELECT MAX(batch) FROM reliability_snapshot").fetchone()[0]
+                self.first_step = max(row[2] or 0, -1 if last_batch is None else last_batch + 1)
         except Exception:  # noqa: BLE001, S110 - best-effort persistence; in-memory state stays valid
             pass
 
@@ -86,15 +101,8 @@ class OnlineEM:
                     self.exp_tn[outlet_id] = exp_tn if exp_tn else 0.0
                     self.exp_fn[outlet_id] = exp_fn if exp_fn else 0.0
                     self.n_obs[outlet_id] = n_obs if n_obs else 0
-
-                    # Derive sens/spec
-                    tp = self.exp_tp[outlet_id]
-                    fp = self.exp_fp[outlet_id]
-                    tn = self.exp_tn[outlet_id]
-                    fn = self.exp_fn[outlet_id]
-
-                    self.sens[outlet_id] = tp / (tp + fn) if (tp + fn) > 0 else 0.7
-                    self.spec[outlet_id] = tn / (tn + fp) if (tn + fp) > 0 else 0.7
+            if self.first_step > 0:
+                self._m_step(self._step_size(self.first_step - 1))
         except Exception:  # noqa: BLE001, S110 - best-effort persistence; in-memory state stays valid
             pass
 
@@ -107,15 +115,15 @@ class OnlineEM:
         for o in outlet_ids:
             if o not in self.sens:
                 self.outlet_ids.append(o)
-                self.sens[o] = 0.7
-                self.spec[o] = 0.7
+                self.sens[o] = INIT_ACCURACY
+                self.spec[o] = INIT_ACCURACY
                 self.exp_tp[o] = 0.0
                 self.exp_fp[o] = 0.0
                 self.exp_tn[o] = 0.0
                 self.exp_fn[o] = 0.0
                 self.n_obs[o] = 0
                 if hasattr(self, "_prev_sens"):
-                    self._prev_sens[o] = 0.7
+                    self._prev_sens[o] = INIT_ACCURACY
 
     def e_step_batch(self, events):
         """
@@ -138,6 +146,41 @@ class OnlineEM:
         else:
             raise ValueError("Invalid event input format")
 
+    def _event_posterior(
+        self, claims: list[dict], anchor_true_state: int | None
+    ) -> tuple[np.ndarray, float]:
+        """
+        Posterior of one event from its claims, computed in log space.
+
+        Returns:
+            ([P(s=0), P(s=1)], log P(claims)); the second value ignores the anchor.
+        """
+        log_s0 = math.log(1.0 - self.pi)
+        log_s1 = math.log(self.pi)
+
+        for claim in claims:
+            obs = claim["observation"]
+            cert = claim.get("certainty", 0.5)
+            w = claim.get("weight", 1.0)
+
+            # Certainty as temperature, vote weight as exponent
+            p_correct_s0 = self.spec[claim["outlet_id"]] * cert + (1 - cert) * 0.5
+            p_correct_s1 = self.sens[claim["outlet_id"]] * cert + (1 - cert) * 0.5
+            p_correct_s0 = min(max(p_correct_s0, 1e-9), 1 - 1e-9)
+            p_correct_s1 = min(max(p_correct_s1, 1e-9), 1 - 1e-9)
+            log_s0 += w * math.log(p_correct_s0 if obs == 0 else 1 - p_correct_s0)
+            log_s1 += w * math.log(p_correct_s1 if obs == 1 else 1 - p_correct_s1)
+
+        log_evidence = float(np.logaddexp(log_s0, log_s1))
+
+        # Clamp to anchor if exists
+        if anchor_true_state is not None:
+            p_s1 = 0.99 if anchor_true_state else 0.01
+        else:
+            p_s1 = min(max(math.exp(log_s1 - log_evidence), 1e-9), 1 - 1e-9)
+
+        return np.array([1.0 - p_s1, p_s1]), log_evidence
+
     def _e_step_from_dicts(self, events: list[dict]) -> dict[int, np.ndarray]:
         """E-step from event dicts."""
         posteriors = {}
@@ -150,65 +193,7 @@ class OnlineEM:
             # Check for anchor
             anchor_true_state = self._get_anchor(event_id) if self.conn else None
 
-            # Compute likelihood per state
-            ll_s0 = (1.0 - self.pi)
-            ll_s1 = self.pi
-
-            for claim in claims:
-                outlet_id = claim["outlet_id"]
-                obs = claim["observation"]
-                cert = claim.get("certainty", 0.5)
-                w = claim.get("weight", 1.0)
-
-                sens = self.sens[outlet_id]
-                spec = self.spec[outlet_id]
-
-                # P(obs | state, sens, spec, cert)
-                for true_state in [0, 1]:
-                    if true_state == 1:
-                        p_correct = sens
-                    else:
-                        p_correct = spec
-
-                    # Certainty as temperature
-                    p_correct = p_correct * cert + (1 - cert) * 0.5
-                    p_correct = np.clip(p_correct, 1e-9, 1 - 1e-9)
-
-                    p_obs_given_state = p_correct if obs == true_state else 1 - p_correct
-
-                    # Apply fractional weight via exponentiation
-                    p_obs_given_state = p_obs_given_state ** w
-
-                    if true_state == 0:
-                        ll_s0 *= p_obs_given_state
-                    else:
-                        ll_s1 *= p_obs_given_state
-
-            # Normalize
-            total = ll_s0 + ll_s1
-            if total > 0:
-                p_s0 = ll_s0 / total
-                p_s1 = ll_s1 / total
-            else:
-                p_s0 = p_s1 = 0.5
-
-            # Clamp to anchor if exists
-            if anchor_true_state is not None:
-                if anchor_true_state == 0:
-                    p_s0, p_s1 = 0.99, 0.01
-                else:
-                    p_s0, p_s1 = 0.01, 0.99
-
-            # Clip to avoid extremes
-            p_s0 = np.clip(p_s0, 1e-9, 1 - 1e-9)
-            p_s1 = np.clip(p_s1, 1e-9, 1 - 1e-9)
-
-            # Renormalize
-            total = p_s0 + p_s1
-            p_s0 /= total
-            p_s1 /= total
-
-            posteriors[event_id] = np.array([p_s0, p_s1])
+            posteriors[event_id], _ = self._event_posterior(claims, anchor_true_state)
 
         return posteriors
 
@@ -221,15 +206,14 @@ class OnlineEM:
             outlet_params: Optional outlet parameters
 
         Returns:
-            Dict with keys: "posteriors", "batch_stats", "batch_ll"
+            Dict with keys: "posteriors", "batch_stats", "batch_ll" (log-likelihood of
+            the batch's claims with the latent states summed out)
         """
         if not self.conn:
             raise ValueError("No database connection set")
 
         posteriors = {}
         batch_stats = {o: {
-            "sens": self.sens[o],
-            "spec": self.spec[o],
             "exp_tp": 0.0,
             "exp_fp": 0.0,
             "exp_tn": 0.0,
@@ -238,10 +222,10 @@ class OnlineEM:
         } for o in self.outlet_ids}
         batch_ll = 0.0
 
-        # Load events and claims from DB
-        placeholders = ",".join("?" * len(event_ids))
+        # Load events and claims from DB. The ids go in as one JSON array: one bound
+        # variable per id fails above SQLite's limit (32766 unless built otherwise).
         cursor = self.conn.execute(
-            f"""
+            """
             SELECT e.id, json_group_array(json_object(
                 'outlet_id', a.outlet_id,
                 'observation', CASE WHEN c.action LIKE 'not-%' OR c.action IN ('did-not-occur', 'did not occur') THEN 0 ELSE 1 END,
@@ -251,10 +235,10 @@ class OnlineEM:
             FROM event e
             JOIN claim c ON e.id = c.event_id
             JOIN article a ON c.article_id = a.id
-            WHERE e.id IN ({placeholders})
+            WHERE e.id IN (SELECT value FROM json_each(?))
             GROUP BY e.id
             """,
-            event_ids,
+            (json.dumps(event_ids),),
         )
         event_rows = cursor.fetchall()
 
@@ -267,8 +251,6 @@ class OnlineEM:
             for o in claim_outlets:
                 if o not in batch_stats:
                     batch_stats[o] = {
-                        "sens": self.sens[o],
-                        "spec": self.spec[o],
                         "exp_tp": 0.0,
                         "exp_fp": 0.0,
                         "exp_tn": 0.0,
@@ -293,65 +275,9 @@ class OnlineEM:
             # Check for anchor
             anchor_true_state = self._get_anchor(event_id)
 
-            # Compute likelihood per state
-            ll_s0 = (1.0 - self.pi)
-            ll_s1 = self.pi
-
-            for claim in claims:
-                outlet_id = claim["outlet_id"]
-                obs = claim["observation"]
-                cert = claim.get("certainty", 0.5)
-                w = claim.get("weight", 1.0)
-
-                sens = self.sens[outlet_id]
-                spec = self.spec[outlet_id]
-
-                # P(obs | state, sens, spec, cert)
-                for true_state in [0, 1]:
-                    if true_state == 1:
-                        p_correct = sens
-                    else:
-                        p_correct = spec
-
-                    # Certainty as temperature
-                    p_correct = p_correct * cert + (1 - cert) * 0.5
-                    p_correct = np.clip(p_correct, 1e-9, 1 - 1e-9)
-
-                    p_obs_given_state = p_correct if obs == true_state else 1 - p_correct
-
-                    # Apply fractional weight via exponentiation
-                    p_obs_given_state = p_obs_given_state ** w
-
-                    if true_state == 0:
-                        ll_s0 *= p_obs_given_state
-                    else:
-                        ll_s1 *= p_obs_given_state
-
-            # Normalize
-            total = ll_s0 + ll_s1
-            if total > 0:
-                p_s0 = ll_s0 / total
-                p_s1 = ll_s1 / total
-            else:
-                p_s0 = p_s1 = 0.5
-
-            # Clamp to anchor if exists
-            if anchor_true_state is not None:
-                if anchor_true_state == 0:
-                    p_s0, p_s1 = 0.99, 0.01
-                else:
-                    p_s0, p_s1 = 0.01, 0.99
-
-            # Clip to avoid extremes
-            p_s0 = np.clip(p_s0, 1e-9, 1 - 1e-9)
-            p_s1 = np.clip(p_s1, 1e-9, 1 - 1e-9)
-
-            # Renormalize
-            total = p_s0 + p_s1
-            p_s0 /= total
-            p_s1 /= total
-
-            posteriors[event_id] = np.array([p_s0, p_s1])
+            posteriors[event_id], log_evidence = self._event_posterior(claims, anchor_true_state)
+            p_s0, p_s1 = posteriors[event_id]
+            batch_ll += log_evidence
 
             # Accumulate batch statistics
             for claim in claims:
@@ -360,56 +286,35 @@ class OnlineEM:
                 cert = claim.get("certainty", 0.5)
                 w = claim.get("weight", 1.0)
 
+                batch_stats[outlet_id]["n_obs"] += cert * w
                 if obs == 1:
                     batch_stats[outlet_id]["exp_tp"] += p_s1 * cert * w
-                    batch_stats[outlet_id]["n_obs"] += p_s1 * cert * w
+                    batch_stats[outlet_id]["exp_fp"] += p_s0 * cert * w
                 else:
                     batch_stats[outlet_id]["exp_fn"] += p_s1 * cert * w
-                    batch_stats[outlet_id]["n_obs"] += p_s1 * cert * w
-
-                if obs == 0:
                     batch_stats[outlet_id]["exp_tn"] += p_s0 * cert * w
-                else:
-                    batch_stats[outlet_id]["exp_fp"] += p_s0 * cert * w
 
-            # Compute log-likelihood
-            for claim in claims:
-                outlet_id = claim["outlet_id"]
-                obs = claim["observation"]
-                cert = claim.get("certainty", 0.5)
-                w = claim.get("weight", 1.0)
-
-                sens = self.sens[outlet_id]
-                spec = self.spec[outlet_id]
-
-                p_correct_s1 = sens * cert + (1 - cert) * 0.5
-                p_correct_s0 = spec * cert + (1 - cert) * 0.5
-                p_correct_s1 = np.clip(p_correct_s1, 1e-9, 1 - 1e-9)
-                p_correct_s0 = np.clip(p_correct_s0, 1e-9, 1 - 1e-9)
-
-                p_obs_s1 = p_correct_s1 if obs == 1 else 1 - p_correct_s1
-                p_obs_s0 = p_correct_s0 if obs == 0 else 1 - p_correct_s0
-
-                p_s0 = posteriors[event_id][0]
-                p_s1 = posteriors[event_id][1]
-                batch_ll += w * np.log(p_s0 * p_obs_s0 + p_s1 * p_obs_s1 + 1e-10)
-
+        batch_stats["posteriors"] = posteriors
+        batch_stats["ll"] = batch_ll
         return {
             "posteriors": posteriors,
             "batch_stats": batch_stats,
-            "batch_ll": float(batch_ll),
+            "batch_ll": batch_ll,
         }
 
-    def accumulate(self, batch_stats: dict, t: int) -> None:
+    def accumulate(self, batch_stats: dict, t: int, posteriors: dict | None = None) -> None:
         """
         Accumulate batch statistics with Robbins-Monro step size.
 
         Args:
-            batch_stats: {outlet_id → {sens, spec, exp_tp, exp_fp, exp_tn, exp_fn, n_obs}}
-            t: Batch index (0-indexed)
+            batch_stats: {outlet_id → {exp_tp, exp_fp, exp_tn, exp_fn, n_obs}}
+            t: Batch index within this object's run (0-indexed). After a resume from the
+                database, the batches already stored are added to it.
+            posteriors: {event_id → [P(s=0), P(s=1)]} of the batch, for the class
+                prior pi. Defaults to the ones e_step_batch put in batch_stats.
         """
-        # Robbins-Monro: γ_t = (t+2)**-0.6
-        gamma = (t + 2.0) ** (-0.6)
+        t += self.first_step
+        gamma = self._step_size(t)
 
         suffstats_rows = []
         snapshot_rows = []
@@ -418,10 +323,6 @@ class OnlineEM:
                 continue
 
             stats = batch_stats[outlet_id]
-
-            # Update sens/spec
-            self.sens[outlet_id] = (1 - gamma) * self.sens[outlet_id] + gamma * stats["sens"]
-            self.spec[outlet_id] = (1 - gamma) * self.spec[outlet_id] + gamma * stats["spec"]
 
             # Update expected confusion matrix counts
             self.exp_tp[outlet_id] = (1 - gamma) * self.exp_tp[outlet_id] + gamma * stats["exp_tp"]
@@ -465,8 +366,15 @@ class OnlineEM:
                 snapshot_rows,
             )
 
-        # Update prior
-        self.pi = np.clip(self.pi, 0.01, 0.99)
+        self._m_step(gamma)
+
+        # Update prior: same step size, towards the share of state-1 events in the batch
+        if posteriors is None:
+            posteriors = batch_stats.get("posteriors")
+        if posteriors:
+            share = np.mean([p[1] for p in posteriors.values()])
+            self.pi = (1 - gamma) * self.pi + gamma * share
+        self.pi = float(np.clip(self.pi, 0.01, 0.99))
 
         # Persist state
         self.ll_trace.append(batch_stats.get("ll", 0.0))
@@ -485,6 +393,30 @@ class OnlineEM:
         )
 
         self.conn.commit()
+
+    @staticmethod
+    def _step_size(t: int) -> float:
+        """Robbins-Monro: γ_t = (t+2)**-0.6"""
+        return (t + 2.0) ** (-0.6)
+
+    def _m_step(self, gamma: float) -> None:
+        """
+        Re-estimate the sens/spec that the next E-step uses.
+
+        The accumulated counts are a decayed average over batches, so they stand
+        for about counts / gamma real observations. PRIOR_STRENGTH observations at
+        INIT_ACCURACY are therefore worth PRIOR_STRENGTH * gamma here, and their
+        influence vanishes as the stream grows. params() reports the unsmoothed
+        ratios.
+        """
+        prior = PRIOR_STRENGTH * gamma
+        for o in self.outlet_ids:
+            tp, fn = self.exp_tp[o], self.exp_fn[o]
+            tn, fp = self.exp_tn[o], self.exp_fp[o]
+            sens = (tp + prior * INIT_ACCURACY) / (tp + fn + prior)
+            spec = (tn + prior * INIT_ACCURACY) / (tn + fp + prior)
+            self.sens[o] = float(np.clip(sens, 0.01, 0.99))
+            self.spec[o] = float(np.clip(spec, 0.01, 0.99))
 
     def params(self) -> dict[int, dict[str, float]]:
         """
