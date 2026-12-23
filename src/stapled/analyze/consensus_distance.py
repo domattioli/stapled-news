@@ -518,6 +518,9 @@ def validate_planted(data_dict: dict) -> dict:
     }
 
 
+SPLIT_HALF_MIN_OUTLETS = 9
+
+
 def validate_split_half(
     article_rows: list[dict],
     seed: int = 42,
@@ -527,7 +530,9 @@ def validate_split_half(
 
     Splits qualifying events randomly into two halves. For each outlet,
     computes mean_distance in each half (only if >=10 articles in both halves).
-    Reports Spearman ρ and passes if ρ >= 0.6.
+    Reports Spearman ρ and passes if ρ >= 0.6 over enough outlets to mean
+    something: two outlets always give ρ = ±1, and only from about 9 outlets on is
+    ρ = 0.6 unlikely (below 5%) for rankings that have nothing in common.
 
     Args:
         article_rows: Output "articles" from compute_distances
@@ -537,7 +542,7 @@ def validate_split_half(
         {
             rho: float (Spearman correlation),
             n_outlets: int (outlets with >=10 articles in BOTH halves),
-            gate_pass: bool (rho >= 0.6)
+            gate_pass: bool (rho >= 0.6 and n_outlets >= SPLIT_HALF_MIN_OUTLETS)
         }
     """
     from scipy.stats import spearmanr
@@ -592,7 +597,7 @@ def validate_split_half(
         rho, _ = spearmanr(means1, means2)
         n_outlets = len(valid_outlets)
 
-    gate_pass = rho >= 0.6
+    gate_pass = rho >= 0.6 and n_outlets >= SPLIT_HALF_MIN_OUTLETS
 
     return {
         "rho": float(rho) if not np.isnan(rho) else 0.0,

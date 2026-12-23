@@ -664,12 +664,27 @@ def test_split_half_separates_stable_from_random_rankings():
     assert result["gate_pass"] is True
 
     flat = {f"o{i}": 0.5 for i in range(12)}
-    rhos = [
-        validate_split_half(_split_half_rows(flat, noise=0.05, seed=s), seed=s)["rho"]
-        for s in range(40)
+    results = [
+        validate_split_half(_split_half_rows(flat, noise=0.05, seed=s), seed=s) for s in range(40)
     ]
-    assert abs(np.mean(rhos)) < 0.2
-    assert np.mean([r >= 0.6 for r in rhos]) < 0.15
+    assert abs(np.mean([r["rho"] for r in results])) < 0.2
+    assert np.mean([r["gate_pass"] for r in results]) < 0.15
+
+
+def test_split_half_does_not_pass_on_a_handful_of_outlets():
+    """Two outlets always correlate at +1 or -1, so agreement between two halves
+    says nothing until enough outlets are ranked."""
+    flat = {"o0": 0.5, "o1": 0.5}
+    results = [
+        validate_split_half(_split_half_rows(flat, noise=0.05, seed=s), seed=s) for s in range(20)
+    ]
+    assert {abs(round(r["rho"], 6)) for r in results} == {1.0}
+    assert not any(r["gate_pass"] for r in results)
+
+    for n, passes in ((8, False), (9, True)):
+        stable = {f"o{i}": 0.1 + 0.05 * i for i in range(n)}
+        result = validate_split_half(_split_half_rows(stable), seed=1)
+        assert result == {"rho": pytest.approx(1.0), "n_outlets": n, "gate_pass": passes}
 
 
 LEFT_WORDS = "Senate approves sweeping climate spending package"
