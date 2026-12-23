@@ -23,6 +23,7 @@ from stapled.analyze.consensus_distance import (
 from stapled.db import connect
 from stapled.experiments import e7_consensus
 from stapled.experiments.runner import run_experiment
+from stapled.ingest.us_headlines import load_us_headlines
 
 
 def test_distances_orientation(tmp_path):
@@ -773,3 +774,32 @@ def test_explorer_word_colours_explain_the_printed_distance(tmp_path):
             assert explained == pytest.approx(m["distance"], abs=2e-3), m["outlet"]
     assert exact >= 3
     conn.close()
+
+
+def test_e7_bundle_names_the_corpus_it_was_built_from(tmp_path):
+    """The bundle's provenance follows the loader that filled the database, not a
+    fixed string: US headlines must not be credited to the German archive."""
+    csv_path = tmp_path / "headlines.csv"
+    stories = ["Senate passes infrastructure funding bill", "Court upholds state voting law"]
+    csv_path.write_text("domain,title,url,seendate,source\n" + "".join(
+        f"{o}.com,{t} says {o},https://{o}.com/{i},2026-06-1{i}T00:00:00Z,rss\n"
+        for i, t in enumerate(stories) for o in ("nytimes", "foxnews", "apnews")
+    ))
+    db_path = tmp_path / "us.db"
+    conn = connect(str(db_path))
+    load_us_headlines(conn, path=str(csv_path), min_outlet_articles=1)
+    for i, title in enumerate(stories, start=1):
+        conn.execute("INSERT INTO event (id) VALUES (?)", (i,))
+        conn.execute(
+            "UPDATE claim SET event_id = ? WHERE article_id IN (SELECT id FROM article WHERE title LIKE ?)",
+            (i, title + "%"),
+        )
+    conn.commit()
+    conn.close()
+
+    e7_consensus.run({"db_path": str(db_path), "quick": True}, seed=1, out_dir=str(tmp_path / "out"))
+
+    corpus = json.loads((tmp_path / "out" / "consensus.json").read_text())["corpus"]
+    assert corpus["repo"].startswith("domattioli/stapled-news")
+    assert (corpus["n_events"], corpus["n_articles"]) == (2, 6)
+    assert (corpus["since"], corpus["until"]) == ("2026-06-10", "2026-06-11")

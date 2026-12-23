@@ -192,7 +192,7 @@ def run(config: dict, seed: int, out_dir: str) -> dict:
         consensus_bundle = {
             "generated_at": datetime.now(UTC).replace(tzinfo=None).isoformat(),
             "corpus": {
-                "repo": "defgsus/frontpage-archive-2026",
+                "repo": _corpus_source(conn),
                 "since": since,
                 "until": until,
                 "n_events": len(event_rows),
@@ -276,6 +276,16 @@ def run(config: dict, seed: int, out_dir: str) -> dict:
             os.remove(temp_db_path)
         except OSError:
             pass
+
+
+def _corpus_source(conn) -> str:
+    """Where the analyzed headlines come from, read from the loader's own mark:
+    load-us-headlines files every article under section "us"."""
+    is_us = conn.execute("SELECT 1 FROM fp_article_meta WHERE section = 'us' LIMIT 1").fetchone()
+    if is_us:
+        return "domattioli/stapled-news corpus/us (GDELT, RSS, Google News)"
+    has_frontpages = conn.execute("SELECT 1 FROM fp_article_meta LIMIT 1").fetchone()
+    return "defgsus/frontpage-archive-2026" if has_frontpages else "unknown"
 
 
 def _create_chart(outlet_metrics: list, out_path: Path) -> Path:
