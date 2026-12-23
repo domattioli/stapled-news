@@ -28,6 +28,13 @@ class Atom:
 _PATTERN = re.compile(r"^(?P<subject>\S+(?:\s+\S+)*?)\s+(?P<negation>does not |did not |not )?(?P<predicate>announce|announces|appoint|appoints|allege|alleges|file|files|sign|signs|approve|approves)\s+(?P<object_and_rest>.+?)$")
 _ATTRIBUTED = re.compile(r"^(?P<source>[A-Z][A-Za-z ]*?)\s+(?:reports|says)\s+(?P<claim>.+)$")
 _QUANTITY = re.compile(r"\$[\d,]+(?:\.\d+)?\s*(?:million|billion|thousand|k)?|\d+\s+(?:people|staff|employees|officials|agents|troops|soldiers|dollars)")
+# A subject that ends in one of these words is a cut-off clause ("Senate refuses to approve",
+# "Trump may sign", "a sign of"), so the action is not asserted.
+_DANGLING = {
+    "to", "will", "would", "may", "might", "could", "can", "cannot", "must", "should", "shall", "do", "not",
+    "never", "no", "a", "an", "the", "of", "for", "in", "on", "at", "by", "with", "from", "as", "won't",
+    "can't", "couldn't", "wouldn't", "shouldn't", "don't", "doesn't", "didn't",
+}
 _LOCATION_TIME = re.compile(r"(?:\s+in\s+(?P<location>[A-Z][A-Za-z ]*?))?(?:\s+on\s+(?P<time>[A-Z][A-Za-z ]*?))?$")
 _ALIASES = {
     "us government": "Government",
@@ -60,6 +67,8 @@ def extract_headline(headline: str) -> list[Atom]:
     if not match:
         return [Atom(occurrence_id, (0, len(text)), None, None, None, "uncertain", "asserted", None, None, None, None, "unsupported_grammar", text)]
     fields = match.groupdict()
+    if fields["subject"].split()[-1].casefold().replace("\u2019", "'") in _DANGLING:
+        return [Atom(occurrence_id, (0, len(text)), None, None, None, "uncertain", "asserted", None, None, None, None, "unsupported_grammar", text)]
     predicate_raw = fields["predicate"]
     predicate = {"approve": "approves", "appoint": "appoints", "announce": "announces", "allege": "alleges", "file": "files", "sign": "signs"}.get(predicate_raw, predicate_raw)
     attribution = attribution or (fields["subject"] if predicate == "alleges" else None)

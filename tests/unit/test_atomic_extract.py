@@ -1,3 +1,5 @@
+import pytest
+
 from stapled.extract.atomic import GRAMMAR_VERSION, extract_headline
 
 
@@ -173,3 +175,23 @@ def test_orthogonal_polarity_and_modality():
         atom = extract_headline(headline)[0]
         assert atom.polarity == expected_polarity, f"Failed for {headline}"
         assert atom.modality == expected_modality, f"Failed for {headline}"
+
+
+@pytest.mark.parametrize(
+    "headline",
+    [
+        "Trump refuses to sign law with ban",
+        "Senate fails to approve plan",
+        "Government will not approve plan",
+        "Governor won’t sign bill",
+        "Court can't approve plan",
+        "Congress must approve plan",
+        "Senator may announce plan",
+        "Reuters reports Senate refuses to approve plan",
+        "Outage is a sign of trouble",
+    ],
+)
+def test_unrealised_or_cut_off_action_abstains(headline):
+    """These headlines do not assert the action, so no affirmed atom may come out."""
+    atom = extract_headline(headline)[0]
+    assert (atom.abstention_reason, atom.predicate, atom.polarity) == ("unsupported_grammar", None, "uncertain")
