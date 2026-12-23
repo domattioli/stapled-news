@@ -126,6 +126,9 @@ def load_fakenewsnet(
         datasets_set = set(datasets)
         sources = [(d, lbl, u) for d, lbl, u in FNN_SOURCES if d in datasets_set]
 
+    seen_domains = {
+        r[0] for r in conn.execute("SELECT name FROM outlet").fetchall()
+    }
     for dataset, label, url in sources:
         rows_loaded = 0
         outlets_created_for_source = 0
@@ -158,14 +161,8 @@ def load_fakenewsnet(
                 outlet_id = _get_or_create_outlet(conn, domain, feed_url=None, is_synthetic=0)
 
                 # Track newly created outlets
-                cursor = conn.execute(
-                    "SELECT COUNT(*) FROM outlet WHERE name = ? AND id = ?",
-                    (domain, outlet_id),
-                )
-                # Check if this is the first time we've seen this outlet in this batch
-                if cursor.fetchone()[0] > 0 and domain not in [
-                    row.get("_outlet_domain") for row in batch_rows
-                ]:
+                if domain not in seen_domains:
+                    seen_domains.add(domain)
                     outlets_created_for_source += 1
                     counts["per_dataset"][dataset]["outlets"] += 1
 
