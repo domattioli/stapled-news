@@ -1,9 +1,11 @@
 """Unit tests for DB schema and migrations."""
 
 import sqlite3
+from pathlib import Path
 
 import pytest
 
+import stapled.db
 from stapled.db import connect
 
 
@@ -223,3 +225,93 @@ def test_recovery_report_verdict_check(tmp_path):
         conn.commit()
 
     conn.close()
+
+
+LOOKUPS = {
+    # us_headlines.load_us_headlines, once per corpus row
+    "idx_article_url": "SELECT id FROM article WHERE url = ?",
+    # framing.update_framing_for_article, once per article
+    "idx_claim_article_id": "SELECT id, actor, action, object FROM claim WHERE article_id = ?",
+    # gates.check_corroboration and consensus_distance, once per event
+    "idx_claim_event_id": (
+        "SELECT a.outlet_id FROM claim c JOIN article a ON c.article_id = a.id "
+        "WHERE c.event_id = ?"
+    ),
+}
+
+
+def _plans(conn):
+    return {
+        name: " | ".join(r[3] for r in conn.execute(f"EXPLAIN QUERY PLAN {sql}", ("x",)))
+        for name, sql in LOOKUPS.items()
+    }
+
+
+def _assert_lookups_indexed(conn):
+    for name, plan in _plans(conn).items():
+        assert name in plan, plan
+        assert "SCAN" not in plan, plan
+
+
+def _old_db(path, last_version):
+    """Database as an earlier release left it: migrations up to last_version."""
+    conn = sqlite3.connect(str(path))
+    conn.execute(
+        "CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT)"
+    )
+    migrations = Path(stapled.db.__file__).parent / "migrations"
+    for f in sorted(migrations.glob("*.sql")):
+        version = int(f.stem.split("_")[0])
+        if version <= last_version:
+            conn.executescript(f.read_text())
+            conn.execute("INSERT INTO schema_migrations VALUES (?, 'then')", (version,))
+    conn.commit()
+    return conn
+
+
+def test_point_lookups_use_indexes_on_fresh_db(tmp_path):
+    """Per-row lookups must not scan the table (loading was quadratic)."""
+    _assert_lookups_indexed(connect(str(tmp_path / "fresh.db")))
+
+
+def test_index_migration_upgrades_existing_db_with_shared_urls(tmp_path):
+    """An old DB may hold one url under two outlets; the upgrade keeps both rows."""
+    path = tmp_path / "old.db"
+    old = _old_db(path, last_version=6)
+    old.execute("INSERT INTO outlet (id, name) VALUES (1, 'a'), (2, 'b')")
+    old.execute(
+        "INSERT INTO article (id, outlet_id, url) VALUES (1, 1, 'http://x/1'), (2, 2, 'http://x/1')"
+    )
+    old.execute("INSERT INTO claim (id, article_id) VALUES (1, 1), (2, 2)")
+    old.commit()
+    old.close()
+
+    conn = connect(str(path))
+    _assert_lookups_indexed(conn)
+    rows = conn.execute("SELECT id FROM article WHERE url = 'http://x/1' ORDER BY id")
+    assert [r[0] for r in rows] == [1, 2]
+    applied = dict(conn.execute("SELECT version, applied_at FROM schema_migrations"))
+    assert applied[6] == "then" and applied[7] != "then"
+
+
+def test_migrations_are_repeatable(tmp_path):
+    """Reopening applies nothing; replaying every script changes no schema object."""
+    path = str(tmp_path / "again.db")
+    conn = connect(path)
+    schema = conn.execute("SELECT type, name, sql FROM sqlite_master ORDER BY name").fetchall()
+    stamps = conn.execute("SELECT * FROM schema_migrations").fetchall()
+    conn.close()
+
+    conn = connect(path)
+    assert conn.execute("SELECT * FROM schema_migrations").fetchall() == stamps
+
+    # A crash after a script ran but before its version row was stored replays it.
+    conn.execute("DELETE FROM schema_migrations")
+    conn.commit()
+    conn.close()
+    conn = connect(path)
+    assert (
+        conn.execute("SELECT type, name, sql FROM sqlite_master ORDER BY name").fetchall()
+        == schema
+    )
+    assert conn.execute("SELECT COUNT(*) FROM schema_migrations").fetchone()[0] == len(stamps)
