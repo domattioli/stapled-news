@@ -1194,7 +1194,7 @@
                             opacity: 0.85
                         },
                         hovertemplate: '<b>%{customdata[0]}</b><br>Mean distance: %{x:.3f}<br>Headlines: %{customdata[1]}<extra></extra>',
-                        customdata: ranking.map(r => [r.outlet, r.n_articles]),
+                        customdata: ranking.map(r => [plotText(r.outlet), r.n_articles]),
                         showlegend: false
                     };
 
@@ -1277,7 +1277,7 @@
                 const leanColorMap = {'left': '#008fd5', 'center': '#8b8b8b', 'right': '#fc4f30'};
                 const ciBarTrace = {
                     x: ranking.map(r => r.ci_high - r.ci_low),
-                    y: ranking.map(r => r.outlet),
+                    y: ranking.map(r => plotText(r.outlet)),
                     base: ranking.map(r => r.ci_low),
                     type: 'bar',
                     orientation: 'h',
@@ -1289,7 +1289,7 @@
                 const dotColors = ranking.map(r => leanColorMap[r.lean] || '#222');
                 const dotTrace = {
                     x: ranking.map(r => r.mean_distance),
-                    y: ranking.map(r => r.outlet),
+                    y: ranking.map(r => plotText(r.outlet)),
                     type: 'scatter',
                     mode: 'markers',
                     marker: {size: 12, color: dotColors},
@@ -1761,10 +1761,10 @@
                             x: weeks.map(w => w.week),
                             y: weeks.map(w => w.mean_distance),
                             mode: 'lines+markers',
-                            name: outlet,
+                            name: plotText(outlet),
                             line: {color: weeklyColors[i % weeklyColors.length], width: 2},
                             marker: {size: 5},
-                            hovertemplate: '<b>' + outlet + '</b><br>%{x}<br>Mean: %{y:.3f}<extra></extra>',
+                            hovertemplate: '<b>' + plotText(outlet) + '</b><br>%{x}<br>Mean: %{y:.3f}<extra></extra>',
                             showlegend: true
                         };
                         weeklyTraces.push(trace);

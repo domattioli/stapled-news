@@ -398,6 +398,24 @@ function checkFixedClaims(r, b) {
         check(labels.every((t) => !/<(img|b)\b/.test(t)), 'a headline reaches Plotly as markup');
     });
 
+    await variant('outlet names with markup', (b) => {
+        const rename = (o) => `<b>${o}</b> & Co`;
+        for (const key of ['ranking', 'ranking_display']) {
+            if (b[key]) b[key] = b[key].map((r) => ({ ...r, outlet: rename(r.outlet) }));
+        }
+        for (const key of ['weekly', 'weekly_display']) {
+            if (b[key]) b[key] = Object.fromEntries(Object.entries(b[key]).map(([o, w]) => [rename(o), w]));
+        }
+    }, (r) => {
+        const hero = r.charts['hero-swarm'].traces.flatMap((t) => (t.customdata || []).map((d) => d[0]));
+        const axis = r.charts['us-ranking'].traces.flatMap((t) => t.y);
+        const weekly = r.charts['us-weekly'].traces.flatMap((t) => [t.name, t.hovertemplate.split('<br>')[0].slice(3, -4)]);
+        for (const [where, names] of Object.entries({ hero, axis, weekly })) {
+            check(names.length > 0 && names.every((n) => /^&lt;b>.*&lt;\/b> &amp; Co$/.test(n)),
+                `${where}: an outlet name reaches Plotly as markup`);
+        }
+    });
+
     scenario = 'bundle missing';
     const offline = await render(html, new Error('404'));
     check(offline.errors.some((e) => e.includes('consensus_us.json')), 'a missing bundle is not reported');
