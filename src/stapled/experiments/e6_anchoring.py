@@ -199,12 +199,12 @@ def run(config: dict, seed: int, out_dir: str) -> dict:
         out_path.mkdir(parents=True, exist_ok=True)
         csv_path = out_path / "e6_anchoring.csv"
 
-        # Sort by budget
+        # Sort by budget. real_rank is a mean over anchor draws: write it unrounded.
         results.sort(key=lambda r: r["budget"])
 
         with open(csv_path, "w") as f:
             f.write("budget,auc,real_rank,reuters_reliability,mean_fake_reliability\n")
-            f.writelines(f"{int(r['budget'])},{r['auc']:.6f},{int(r['real_rank'])},"
+            f.writelines(f"{int(r['budget'])},{r['auc']:.6f},{r['real_rank']:g},"
                     f"{r['reuters_reliability']:.6f},{r['mean_fake_reliability']:.6f}\n" for r in results)
 
         # Compute metrics
