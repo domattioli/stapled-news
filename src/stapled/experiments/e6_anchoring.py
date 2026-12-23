@@ -211,7 +211,7 @@ def run(config: dict, seed: int, out_dir: str) -> dict:
         metrics = _compute_metrics(results, n_multi_outlet_events)
 
         # Create plot
-        png_path = _create_plot(results, out_path)
+        png_path = _create_plot(results, out_path, n_multi_outlet_events)
 
         conn.close()
 
@@ -368,7 +368,7 @@ def _compute_metrics(results, n_multi_outlet_events):
     return metrics
 
 
-def _create_plot(results, out_path):
+def _create_plot(results, out_path, n_multi_outlet_events):
     """Create fivethirtyeight line chart of AUC vs anchor budget."""
     import matplotlib as mpl
 
@@ -418,12 +418,12 @@ def _create_plot(results, out_path):
     ax.legend(loc='lower right', fontsize=10)
 
     caption = (
-        f"Anchoring k of {results[0]['mean_fake_reliability'] if results else 'N'} multi-outlet events "
+        f"Anchoring k of {n_multi_outlet_events} multi-outlet events "
         "breaks the labeling symmetry. Real outlet (reuters) vs synthetic (fake:*) classification."
     )
     ax.text(
         0.5,
-        -0.1,
+        -0.16,
         caption,
         transform=ax.transAxes,
         ha="center",

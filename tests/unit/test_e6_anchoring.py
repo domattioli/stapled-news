@@ -308,3 +308,40 @@ def test_e6_tolerates_unaligned_reuters_claims(tmp_path):
     entry = run_experiment("e6", e6_anchoring.run, config, seed=42, out_dir=str(tmp_path / "out"))
     assert set(entry["metrics"]["auc_by_budget"]) == {"0", "5"} or set(
         entry["metrics"]["auc_by_budget"]) == {0, 5}
+
+
+def _anchor_db(path, reuters_events, fake_events):
+    """Stream-like DB: event id lists for reuters, fake:x and fake:y."""
+    conn = connect(str(path))
+    reuters_id, fake_x_id, fake_y_id = (
+        conn.execute("INSERT INTO outlet (name, is_synthetic) VALUES (?, ?)", (name, synthetic)).lastrowid
+        for name, synthetic in (("reuters", 0), ("fake:x", 1), ("fake:y", 1))
+    )
+    pairs = [(reuters_id, e) for e in reuters_events]
+    pairs += [(outlet_id, e) for outlet_id in (fake_x_id, fake_y_id) for e in fake_events]
+    for event_id in sorted({e for _, e in pairs}):
+        conn.execute("INSERT INTO event (id) VALUES (?)", (event_id,))
+    for i, (outlet_id, event_id) in enumerate(pairs):
+        article_id = conn.execute(
+            "INSERT INTO article (outlet_id, url, title, body, published_at, ingest_status) "
+            "VALUES (?, ?, 't', 'b', '2024-01-01', 'ok')",
+            (outlet_id, f"u-{i}"),
+        ).lastrowid
+        conn.execute(
+            "INSERT INTO claim (article_id, event_id, action, certainty) VALUES (?, ?, 'occurred', 0.9)",
+            (article_id, event_id),
+        )
+    conn.commit()
+    conn.close()
+    return str(path)
+
+
+def test_caption_reports_event_count_not_a_reliability(tmp_path, monkeypatch):
+    """The caption says "k of N multi-outlet events": N is the event count."""
+    db_path = _anchor_db(tmp_path / "caption.db", range(1, 8), range(1, 8))
+    monkeypatch.setattr(e6_anchoring.plt, "close", lambda *args: None)
+    e6_anchoring.run({"db_path": db_path, "budgets": [0]}, seed=1, out_dir=str(tmp_path / "out"))
+    captions = [t.get_text() for t in e6_anchoring.plt.gcf().axes[0].texts]
+    monkeypatch.undo()
+    e6_anchoring.plt.close("all")
+    assert any("Anchoring k of 7 multi-outlet events" in c for c in captions), captions
