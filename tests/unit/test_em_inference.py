@@ -144,3 +144,53 @@ def test_event_with_thousands_of_claims_is_decided_by_the_evidence():
     conn, _, event_id = _database([*events, big])
     _, p1, _ = _run(conn, restarts=1)
     assert p1[event_id[len(events)]] > 0.99
+
+
+def test_rare_contrarian_outlets_do_not_invert_the_states():
+    """
+    Three good outlets cover every event, eight contrarians one event in ten. Most
+    outlets are unreliable, but most claims are right, so the states must not swap.
+    """
+    rng = np.random.default_rng(0)
+    events, states = [], []
+    for _ in range(200):
+        state = int(rng.random() < 0.6)
+        claims = [(j, state if rng.random() < 0.95 else 1 - state, 1.0) for j in range(3)]
+        claims += [
+            (j, 1 - state if rng.random() < 0.9 else state, 1.0)
+            for j in range(3, 11)
+            if rng.random() < 0.1
+        ]
+        events.append(claims)
+        states.append(state)
+    conn, outlet_id, event_id = _database(events)
+    _, p1, outlets = _run(conn, restarts=1)
+    inferred = [p1[event_id[e]] > 0.5 for e in range(len(events))]
+    assert np.mean(np.array(inferred) == np.array(states)) > 0.95
+    reliability = [outlets[outlet_id[j]][0] for j in range(11)]
+    assert min(reliability[:3]) > 0.8
+    assert max(reliability[3:]) < 0.5
+
+
+@pytest.mark.parametrize("seed", [2, 16, 18])
+def test_swapped_solution_is_turned_round_as_a_whole(seed):
+    """
+    On these corpora EM ends with state 1 meaning "not reported". Afterwards the states
+    must agree with most claims, and must still be the posteriors that the stored
+    sensitivity and specificity give.
+    """
+    events, _, _, _ = _planted_events(seed, low=0.1)
+    conn, outlet_id, event_id = _database(events)
+    _, p1, outlets = _run(conn, restarts=1, tol=1e-12, max_iter=5000)
+
+    agreeing = [obs == (p1[event_id[e]] > 0.5) for e, claims in enumerate(events) for _, obs, _ in claims]
+    assert np.mean(agreeing) > 0.5
+
+    pi = np.mean(list(p1.values()))
+    for e, claims in enumerate(events):
+        odds = pi / (1 - pi)
+        for number, obs, _ in claims:
+            reliability, bias = outlets[outlet_id[number]]
+            sens, spec = reliability + bias / 2, reliability - bias / 2
+            odds *= sens / (1 - spec) if obs else (1 - sens) / spec
+        assert odds / (1 + odds) == pytest.approx(p1[event_id[e]], abs=1e-3)
