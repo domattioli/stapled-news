@@ -4,12 +4,15 @@ import json
 import sqlite3
 
 import numpy as np
+import pytest
 
 from stapled.analyze.consensus_distance import (
+    PANEL_LEAN,
     _lean_bucket_weights,
     aggregate_outlets,
     build_event_vectors,
     compute_distances,
+    syndication_votes,
     validate_planted,
     validate_split_half,
     weekly_series,
@@ -451,11 +454,87 @@ def test_lean_bucket_weights_single_bucket_is_uniform():
     assert np.allclose(w, [1.0 / 3, 1.0 / 3, 1.0 / 3])
 
 
+def _add_story(conn, event_id, articles):
+    """Insert one event; articles is a list of (outlet name, title)."""
+    conn.execute("INSERT INTO event (id) VALUES (?)", (event_id,))
+    for i, (outlet, title) in enumerate(articles):
+        conn.execute("INSERT OR IGNORE INTO outlet (name) VALUES (?)", (outlet,))
+        cur = conn.execute(
+            "INSERT INTO article (outlet_id, url, title, body, published_at, ingest_status) "
+            "VALUES ((SELECT id FROM outlet WHERE name = ?), ?, ?, 'b', '2024-01-01', 'ok')",
+            (outlet, f"url-{event_id}-{i}", title),
+        )
+        conn.execute(
+            "INSERT INTO claim (article_id, event_id, action, certainty) VALUES (?, ?, 'x', 0.9)",
+            (cur.lastrowid, event_id),
+        )
+    conn.commit()
+
+
+def _bucket_totals(outlets, weights):
+    totals = {}
+    for outlet, w in zip(outlets, weights):
+        bucket = PANEL_LEAN.get(outlet, "unrated")
+        totals[bucket] = totals.get(bucket, 0.0) + w
+    return totals
+
+
+def test_lean_bucket_weights_hand_computed_wire_heavy_camp():
+    """Left camp: three copies of one wire headline (1/3 vote each) plus one
+    original (1 vote), so 2 votes share the left half. Right camp: 1 vote.
+
+        left copies  1/2 * (1/3) / 2 = 1/12 each, left original 1/2 * 1/2 = 1/4
+        right        1/2
+    """
+    titles = ["Wire copy", "wire  copy", "Wire copy", "Own words", "Other camp"]
+    outlets = ["nytimes.com", "cnn.com", "npr.org", "msnbc.com", "foxnews.com"]
+    votes = syndication_votes(titles)
+    assert np.allclose(votes, [1 / 3, 1 / 3, 1 / 3, 1, 1])
+    w = _lean_bucket_weights(outlets, votes)
+    assert np.allclose(w, [1 / 12, 1 / 12, 1 / 12, 1 / 4, 1 / 2])
+
+
+def test_lean_bucket_totals_equal_for_any_wire_density():
+    """Whatever share of each camp is wire copy, and whichever camps are absent,
+    the camps that are present weigh the same and the weights sum to 1."""
+    pool = ["nytimes.com", "npr.org", "reuters.com", "apnews.com", "foxnews.com",
+            "breitbart.com", "local-a.example", "local-b.example"]
+    rng = np.random.default_rng(7)
+    for _ in range(200):
+        n = int(rng.integers(1, 30))
+        outlets = [str(o) for o in rng.choice(pool, size=n)]
+        # Few distinct titles means heavy syndication, within and across camps.
+        titles = [f"headline {rng.integers(0, max(1, n // int(rng.integers(1, 6))))}" for _ in outlets]
+        w = _lean_bucket_weights(outlets, syndication_votes(titles))
+        totals = _bucket_totals(outlets, w)
+        assert np.allclose(list(totals.values()), 1.0 / len(totals)), (outlets, titles, totals)
+
+
+def test_lean_bucket_with_no_votes_takes_no_share():
+    """A camp whose articles all carry zero weight drops out instead of
+    dividing by zero, and the rest still split the whole."""
+    w = _lean_bucket_weights(["nytimes.com", "foxnews.com", "apnews.com"], np.array([1.0, 0.0, 1.0]))
+    assert np.allclose(w, [0.5, 0.0, 0.5])
+
+
+def test_wire_heavy_camp_keeps_its_half_of_the_centroid(tmp_path):
+    """Two camps with one distinct headline each are symmetric: the centroid is
+    halfway between the two wordings, so both sit at the same distance no matter
+    how many outlets in one camp ran the wire copy."""
+    for copies in (1, 2, 8):
+        conn = connect(str(tmp_path / f"wire{copies}.db"))
+        left = [o for o, lean in PANEL_LEAN.items() if lean == "left"][:copies]
+        _add_story(conn, 1, [(o, "Senate passes the infrastructure funding bill") for o in left]
+                   + [("foxnews.com", "Lawmakers clash over pork-laden spending package")])
+        distance = {r["outlet"]: r["distance"] for r in compute_distances(conn, min_outlets=1)["articles"]}
+        assert distance["foxnews.com"] == pytest.approx(distance[left[0]], abs=1e-9), copies
+        conn.close()
+
+
 def test_compute_distances_lean_balanced_controls_for_panel_skew(tmp_path):
-    """A story covered by 6 left-rated outlets writing near-identical wording
-    and 1 right-rated outlet writing distinctly different wording: under raw
-    per-article weighting the centroid is dominated by the left bloc's exact
-    phrasing (left distance ~0, right distance high). Under lean-balanced
+    """A story covered by 6 left-rated outlets running two wire headlines and 1
+    right-rated outlet writing distinctly different wording: with syndication
+    dedup alone the left camp still casts two votes to one. Under lean-balanced
     weighting, left and right each get equal say in the centroid, which must
     pull the centroid toward the right outlet's wording — shrinking its
     distance relative to the unbalanced case."""
@@ -477,12 +556,14 @@ def test_compute_distances_lean_balanced_controls_for_panel_skew(tmp_path):
     conn.execute("INSERT INTO event (id) VALUES (?)", (1,))
 
     article_id = 1
-    for name in left_outlets:
+    for i, name in enumerate(left_outlets):
+        left_title = ("Senate passes the infrastructure funding bill" if i < 3
+                      else "Senate approves the infrastructure spending package")
         conn.execute(
             "INSERT INTO article (outlet_id, url, title, body, published_at, ingest_status) "
             "VALUES (?, ?, ?, ?, ?, ?)",
             (outlet_ids[name], f"url-{article_id}",
-             "Senate passes the infrastructure funding bill", "body", "2024-01-01", "ok"),
+             left_title, "body", "2024-01-01", "ok"),
         )
         conn.execute(
             "INSERT INTO claim (article_id, event_id, action, certainty) VALUES (?, ?, ?, ?)",

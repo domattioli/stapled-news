@@ -2,7 +2,7 @@
 
 import re
 import sqlite3
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import datetime
 
 import numpy as np
@@ -64,7 +64,9 @@ def build_event_vectors(titles: list[str]) -> tuple[dict, csr_matrix]:
     return (vectorizer_dict, combined)
 
 
-def _lean_bucket_weights(outlet_names: list[str]) -> np.ndarray:
+def _lean_bucket_weights(
+    outlet_names: list[str], votes: np.ndarray | None = None
+) -> np.ndarray:
     """
     Per-article weights so each ideological bucket present among an event's
     outlets (left / center / right / unrated, via PANEL_LEAN) contributes
@@ -72,15 +74,32 @@ def _lean_bucket_weights(outlet_names: list[str]) -> np.ndarray:
     that happens to include more outlets or articles from one camp than
     another (e.g. a corpus with more left-rated than right-rated outlets)
     mechanically defining "consensus" as that camp's wording. Within a
-    bucket, articles split that bucket's share evenly; the caller combines
-    this with syndication weight for wire-copy dedup.
+    bucket, articles split that bucket's share in proportion to `votes`
+    (default: one vote each).
+
+    Wire-copy dedup must come in through `votes`, never as a factor on the
+    result: multiplying afterwards shrinks a bucket's total by however much
+    wire copy it carries, and the buckets are no longer equal. A bucket whose
+    votes are all zero has no say and takes no share.
     """
     buckets = [PANEL_LEAN.get(o, "unrated") for o in outlet_names]
-    bucket_n: dict[str, int] = {}
-    for b in buckets:
-        bucket_n[b] = bucket_n.get(b, 0) + 1
-    share = 1.0 / len(bucket_n)
-    return np.array([share / bucket_n[b] for b in buckets])
+    if votes is None:
+        votes = np.ones(len(outlet_names))
+    totals: dict[str, float] = {}
+    for b, v in zip(buckets, votes):
+        totals[b] = totals.get(b, 0.0) + float(v)
+    n_voting = sum(1 for t in totals.values() if t > 0)
+    return np.array([
+        v / totals[b] / n_voting if totals[b] > 0 else 0.0 for b, v in zip(buckets, votes)
+    ])
+
+
+def syndication_votes(titles: list[str]) -> np.ndarray:
+    """1/k for a headline carried verbatim k times (case and spacing ignored), so
+    one AP wire story run by k outlets casts one vote in the consensus, not k."""
+    keys = [normalize_headline(t) for t in titles]
+    copies = Counter(keys)
+    return np.array([1.0 / copies[k] for k in keys])
 
 
 def compute_distances(
@@ -157,21 +176,13 @@ def compute_distances(
         # Vectorize all titles for this event
         _vectorizer_dict, vectors = build_event_vectors(titles)
 
-        # Syndication weighting: collapse exact-duplicate headlines (case/space
-        # normalized) so one AP wire story carried verbatim by N outlets counts
-        # as a single vote in the consensus, not N. Per-article distances below
-        # are still scored individually.
-        norm_titles = [normalize_headline(t) for t in titles]
-        dup_counts = {}
-        for nt in norm_titles:
-            dup_counts[nt] = dup_counts.get(nt, 0) + 1
-        synd_w = np.array([1.0 / dup_counts[nt] for nt in norm_titles])
-        lean_w = _lean_bucket_weights(outlet_names) if lean_balanced else 1.0
-
+        # Per-article distances below are still scored individually; only the
+        # say each article has in the centroid is collapsed.
+        w = syndication_votes(titles)
         if weights:
-            w = np.array([weights.get(aid, 1.0) for aid in article_ids]) * synd_w * lean_w
-        else:
-            w = synd_w * lean_w
+            w = w * np.array([weights.get(aid, 1.0) for aid in article_ids])
+        if lean_balanced:
+            w = _lean_bucket_weights(outlet_names, w)
         w = w / w.sum()
         centroid = vectors.T.dot(w)
 
