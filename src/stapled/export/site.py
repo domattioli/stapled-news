@@ -81,7 +81,7 @@ def export_run(conn: sqlite3.Connection, run_id: int, out_dir: str) -> None:
             "inferred_state_text": "happened" if state else "did not happen",
             "magnitude_bucket": magnitude,
             "confidence": confidence,
-            "confidence_pct": int(confidence * 100),
+            "confidence_pct": round(confidence * 100),
             "corroboration": corroboration,
             "weights": weight_details,
         })

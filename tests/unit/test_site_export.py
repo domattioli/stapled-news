@@ -9,7 +9,7 @@ from stapled.export.site import export_run
 from stapled.gates import GateError
 
 
-def _run_db(tmp_path, outlets, event_label="Senate passes bill", corpus_id=None):
+def _run_db(tmp_path, outlets, event_label="Senate passes bill", corpus_id=None, confidence=0.9):
     """A converged run over the given outlets with one event."""
     conn = connect(str(tmp_path / "run.db"))
     if corpus_id is not None:
@@ -32,8 +32,8 @@ def _run_db(tmp_path, outlets, event_label="Senate passes bill", corpus_id=None)
         weights.append({"outlet_id": oid, "weight": 0.5, "reason": "covered"})
     conn.execute(
         "INSERT INTO run_event_result (run_id, event_id, inferred_state, confidence, corroboration, "
-        "weighting_json) VALUES (?, ?, 1, 0.9, 'triangulated', ?)",
-        (run_id, event_id, json.dumps(weights)),
+        "weighting_json) VALUES (?, ?, 1, ?, 'triangulated', ?)",
+        (run_id, event_id, confidence, json.dumps(weights)),
     )
     conn.commit()
     return conn, run_id
@@ -72,3 +72,10 @@ def test_unscored_synthetic_run_is_refused_with_a_usable_command(tmp_path):
     with pytest.raises(GateError, match=f"stapled score --run {run_id}'"):
         export_run(conn, run_id, str(tmp_path / "site"))
     assert not list((tmp_path / "site").glob("*.html"))
+
+
+def test_report_rounds_confidence_to_the_nearest_percent(tmp_path):
+    """0.57 * 100 is 56.99999999999999 in floating point."""
+    page, data = _export(tmp_path, *_run_db(tmp_path, ["a.com"], confidence=0.57))
+    assert data["events"][0]["confidence_pct"] == 57
+    assert "57%" in page
