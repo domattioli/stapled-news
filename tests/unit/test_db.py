@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 import stapled.db
-from stapled.db import connect
+from stapled.db import _apply_migrations, connect
 
 
 def test_connect_creates_db(tmp_path):
@@ -315,3 +315,21 @@ def test_migrations_are_repeatable(tmp_path):
         == schema
     )
     assert conn.execute("SELECT COUNT(*) FROM schema_migrations").fetchone()[0] == len(stamps)
+
+
+def test_two_processes_may_open_a_database_that_needs_migrating(tmp_path):
+    """The slower one failed with UNIQUE constraint failed: schema_migrations.version."""
+    path = str(tmp_path / "shared.db")
+
+    class Slower(sqlite3.Connection):
+        """Another process opens the database after this one has seen what is missing."""
+
+        def executescript(self, sql):
+            connect(path).close()
+            return super().executescript(sql)
+
+    conn = sqlite3.connect(path, factory=Slower)
+    _apply_migrations(conn)
+    versions = [r[0] for r in conn.execute("SELECT version FROM schema_migrations ORDER BY version")]
+    assert versions == list(range(1, len(versions) + 1))
+    assert len(versions) >= 7
