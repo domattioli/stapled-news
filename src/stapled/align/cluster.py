@@ -36,11 +36,12 @@ _ALIAS_PATTERNS = [
 def align(
     conn: sqlite3.Connection,
     min_outlets: int = 1,
-    max_claims: int = 50000,
+    max_claims: int | None = None,
     similarity_threshold: float = 0.55,
 ) -> dict[str, int]:
     """
     Cluster unaligned real claims into events via TF-IDF + agglomerative clustering.
+    max_claims limits the run to the oldest unaligned claims; None takes them all.
     Returns {events_created, claims_aligned, claims_unaligned}.
     """
     # Load unaligned real claims
@@ -51,9 +52,10 @@ def align(
         JOIN article a ON c.article_id = a.id
         WHERE c.event_id IS NULL
         AND a.corpus_id IS NULL
+        ORDER BY c.id
         LIMIT ?
         """,
-        (max_claims,),
+        (-1 if max_claims is None else max_claims,),  # SQLite: negative means no limit
     )
 
     claim_rows = cursor.fetchall()
