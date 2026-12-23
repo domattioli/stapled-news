@@ -12,6 +12,7 @@ from stapled.analyze.consensus_distance import (
     aggregate_outlets,
     build_event_vectors,
     compute_distances,
+    consensus_lean_axis,
     syndication_votes,
     validate_planted,
     validate_split_half,
@@ -666,3 +667,41 @@ def test_split_half_separates_stable_from_random_rankings():
     ]
     assert abs(np.mean(rhos)) < 0.2
     assert np.mean([r >= 0.6 for r in rhos]) < 0.15
+
+
+LEFT_WORDS = "Senate approves sweeping climate spending package"
+RIGHT_WORDS = "Lawmakers ram through costly green energy handout"
+
+
+def test_lean_axis_scores_the_same_consensus_as_the_distances(tmp_path):
+    """The direction axis and the distance ranking describe one consensus, so
+    they must name the same consensus headline. Five verbatim wire copies are
+    one vote: the two originals that agree with each other carry the left camp."""
+    conn = connect(str(tmp_path / "axis.db"))
+    wire = "Zoning board weighs downtown parking rules tonight"
+    _add_story(conn, 1, [(o, wire) for o in ("nytimes.com", "cnn.com", "npr.org", "vox.com", "salon.com")]
+               + [("msnbc.com", LEFT_WORDS), ("huffpost.com", LEFT_WORDS + " today"),
+                  ("foxnews.com", RIGHT_WORDS), ("breitbart.com", "Taxpayers stuck with huge bill"),
+                  ("dailywire.com", "Critics slam reckless vote")])
+
+    event = compute_distances(conn, min_outlets=1)["events"][0]
+    axis = consensus_lean_axis(conn, min_outlets=1, n_boot=10)["per_event"][0]
+
+    assert event["consensus_headline"] != wire
+    assert axis["consensus_headline"] == event["consensus_headline"]
+    assert (axis["n_left"], axis["n_right"]) == (7, 3)
+    conn.close()
+
+
+def test_lean_axis_orientation_and_mirror(tmp_path):
+    """0 is the left camp's wording and 1 the right camp's: with a center outlet
+    copying the left wording the consensus sits left of 0.5, and swapping which
+    camp wrote which headline mirrors the position."""
+    positions = []
+    for i, (left, right) in enumerate([(LEFT_WORDS, RIGHT_WORDS), (RIGHT_WORDS, LEFT_WORDS)]):
+        conn = connect(str(tmp_path / f"mirror{i}.db"))
+        _add_story(conn, 1, [("cnn.com", left), ("foxnews.com", right), ("apnews.com", LEFT_WORDS + " today")])
+        positions.append(consensus_lean_axis(conn, min_outlets=1, n_boot=10)["mean_position"])
+        conn.close()
+    assert 0.0 < positions[0] < 0.45
+    assert positions[1] == pytest.approx(1.0 - positions[0], abs=1e-3)

@@ -102,6 +102,27 @@ def syndication_votes(titles: list[str]) -> np.ndarray:
     return np.array([1.0 / copies[k] for k in keys])
 
 
+def _unit(v: np.ndarray) -> np.ndarray:
+    n = np.linalg.norm(v)
+    return v / n if n > 0 else v
+
+
+def _event_members(conn: sqlite3.Connection, event_id: int) -> tuple[list, list, list]:
+    """(article ids, outlet names, titles) of one event, in article order."""
+    members = conn.execute(
+        """
+        SELECT DISTINCT a.id, o.name, a.title
+        FROM claim c
+        JOIN article a ON c.article_id = a.id
+        JOIN outlet o ON a.outlet_id = o.id
+        WHERE c.event_id = ?
+        ORDER BY a.id
+        """,
+        (event_id,),
+    ).fetchall()
+    return [m[0] for m in members], [m[1] for m in members], [m[2] or "" for m in members]
+
+
 def compute_distances(
     conn: sqlite3.Connection,
     min_outlets: int = 5,
@@ -152,26 +173,10 @@ def compute_distances(
     event_rows = []
 
     for event_id in event_ids:
-        # Load articles for this event
-        cursor = conn.execute(
-            """
-            SELECT DISTINCT a.id, o.name, a.title
-            FROM claim c
-            JOIN article a ON c.article_id = a.id
-            JOIN outlet o ON a.outlet_id = o.id
-            WHERE c.event_id = ?
-            ORDER BY a.id
-            """,
-            (event_id,),
-        )
-        members = cursor.fetchall()
+        article_ids, outlet_names, titles = _event_members(conn, event_id)
 
-        if not members:
+        if not titles:
             continue
-
-        article_ids = [m[0] for m in members]
-        outlet_names = [m[1] for m in members]
-        titles = [m[2] if m[2] else "" for m in members]
 
         # Vectorize all titles for this event
         _vectorizer_dict, vectors = build_event_vectors(titles)
@@ -183,13 +188,7 @@ def compute_distances(
             w = w * np.array([weights.get(aid, 1.0) for aid in article_ids])
         if lean_balanced:
             w = _lean_bucket_weights(outlet_names, w)
-        w = w / w.sum()
-        centroid = vectors.T.dot(w)
-
-        # L2 normalize centroid
-        centroid_norm = np.linalg.norm(centroid)
-        if centroid_norm > 0:
-            centroid = centroid / centroid_norm
+        centroid = _unit(vectors.T.dot(w))
 
         # Compute distances
         distances = []
@@ -799,52 +798,34 @@ def consensus_lean_axis(conn, min_outlets: int = 5, seed: int = 42, n_boot: int 
 
     per_event = []
     for eid in event_ids:
-        members = conn.execute(
-            """
-            SELECT DISTINCT o.name, a.title FROM claim c
-            JOIN article a ON c.article_id = a.id
-            JOIN outlet o ON a.outlet_id = o.id
-            WHERE c.event_id = ? ORDER BY a.id
-            """,
-            (eid,),
-        ).fetchall()
-        leans = [PANEL_LEAN.get(o) for o, _ in members]
+        _, outlet_names, titles = _event_members(conn, eid)
+        leans = [PANEL_LEAN.get(o) for o in outlet_names]
         if leans.count("left") < 1 or leans.count("right") < 1:
             continue
-        titles = [t or "" for _, t in members]
+        # Same vectors and same votes as compute_distances, so C below is the
+        # consensus the rest of the analysis measures distance from. The camp
+        # centroids use the votes too: wire copy carried by many outlets of one
+        # camp is one vote for that camp's wording, not many.
         _, vecs = build_event_vectors(titles)
-        dense = np.asarray(vecs.todense())
-
-        def _centroid(mask, dense=dense):
-            sub = dense[mask]
-            v = sub.mean(axis=0)
-            n = np.linalg.norm(v)
-            return v / n if n > 0 else v
-
+        votes = syndication_votes(titles)
         Lmask = np.array([le == "left" for le in leans])
         Rmask = np.array([le == "right" for le in leans])
-        L = _centroid(Lmask)
-        R = _centroid(Rmask)
-        outlet_names = [o for o, _ in members]
-        lean_w = _lean_bucket_weights(outlet_names)
-        C_vec = dense.T.dot(lean_w)
-        C_norm = np.linalg.norm(C_vec)
-        C = C_vec / C_norm if C_norm > 0 else C_vec
+        L = _unit(vecs.T.dot(votes * Lmask))
+        R = _unit(vecs.T.dot(votes * Rmask))
+        C = _unit(vecs.T.dot(_lean_bucket_weights(outlet_names, votes)))
         axis = R - L
         sep = float(np.linalg.norm(axis))
         if sep < 1e-9:
             continue
         t = float(np.dot(C - L, axis) / np.dot(axis, axis))
-        # consensus headline = full-centroid nearest member
-        dists = [1.0 - float(np.dot(dense[i] / (np.linalg.norm(dense[i]) or 1), C))
-                 for i in range(len(titles))]
         per_event.append({
             "event_id": eid,
             "position": round(t, 4),
             "separation": round(sep, 4),
             "n_left": int(Lmask.sum()),
             "n_right": int(Rmask.sum()),
-            "consensus_headline": titles[int(np.argmin(dists))],
+            # consensus headline = full-centroid nearest member
+            "consensus_headline": titles[int(np.argmax(vecs.dot(C)))],
         })
 
     out = {"per_event": per_event, "n_events_scored": len(per_event)}
