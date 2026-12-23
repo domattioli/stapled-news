@@ -20,6 +20,7 @@ from stapled.analyze.consensus_distance import (
     aggregate_outlets,
     compute_distances,
     consensus_lean_axis,
+    consensus_weights,
     lean_breakdown,
     normalize_headline,
     panel_composition,
@@ -413,14 +414,19 @@ def _build_events_detail(article_rows, top_events, max_events=12):
             continue
         # One row per outlet: keep that outlet's closest-to-consensus headline.
         best = {}
-        for m in members:
+        for i, m in enumerate(members):
             cur = best.get(m["outlet"])
             if cur is None or m["distance"] < cur["distance"]:
-                best[m["outlet"]] = m
-        members = sorted(best.values(), key=lambda m: m["distance"])
-        members = _curate_members(members)
+                best[m["outlet"]] = {**m, "row": i}
+        shown = _curate_members(sorted(best.values(), key=lambda m: m["distance"]))
+        # Attribute the few headlines shown against the centroid of the whole
+        # event, the one their printed distance was measured from.
         titles = [m["title"] for m in members]
-        impacts = token_impacts(titles)
+        impacts = token_impacts(
+            titles,
+            weights=consensus_weights([m["outlet"] for m in members], titles),
+            rows=[m["row"] for m in shown],
+        )
         detail.append({
             "event_id": e["event_id"],
             "consensus_headline": e["consensus_headline"],
@@ -432,7 +438,7 @@ def _build_events_detail(article_rows, top_events, max_events=12):
                     "lean5": PANEL_LEAN5.get(m["outlet"]),
                     "tokens": toks,
                 }
-                for m, toks in zip(members, impacts)
+                for m, toks in zip(shown, impacts)
             ],
         })
     return detail

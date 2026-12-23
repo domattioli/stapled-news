@@ -110,6 +110,21 @@ def syndication_votes(titles: list[str]) -> np.ndarray:
     return np.array([1.0 / copies[k] for k in keys])
 
 
+def consensus_weights(
+    outlet_names: list[str],
+    titles: list[str],
+    article_weights: np.ndarray | None = None,
+    lean_balanced: bool = True,
+) -> np.ndarray:
+    """Per-article weights that define an event's consensus centroid: one vote per
+    wire headline, then equal weight per camp. Everything that refers to "the
+    consensus" of an event must take its weights from here."""
+    votes = syndication_votes(titles)
+    if article_weights is not None:
+        votes = votes * article_weights
+    return _lean_bucket_weights(outlet_names, votes) if lean_balanced else votes
+
+
 def _unit(v: np.ndarray) -> np.ndarray:
     n = np.linalg.norm(v)
     return v / n if n > 0 else v
@@ -191,11 +206,8 @@ def compute_distances(
 
         # Per-article distances below are still scored individually; only the
         # say each article has in the centroid is collapsed.
-        w = syndication_votes(titles)
-        if weights:
-            w = w * np.array([weights.get(aid, 1.0) for aid in article_ids])
-        if lean_balanced:
-            w = _lean_bucket_weights(outlet_names, w)
+        article_w = np.array([weights.get(aid, 1.0) for aid in article_ids]) if weights else None
+        w = consensus_weights(outlet_names, titles, article_w, lean_balanced)
         centroid = _unit(vectors.T.dot(w))
 
         # Compute distances
@@ -589,7 +601,12 @@ def validate_split_half(
     }
 
 
-def token_impacts(member_titles: list[str], max_events_tokens: int = 40) -> list[list[dict]]:
+def token_impacts(
+    member_titles: list[str],
+    max_events_tokens: int = 40,
+    weights: np.ndarray | None = None,
+    rows: list[int] | None = None,
+) -> list[list[dict]]:
     """
     Per-headline word-level attribution of distance from the event centroid.
 
@@ -597,20 +614,25 @@ def token_impacts(member_titles: list[str], max_events_tokens: int = 40) -> list
       weight    — the word's share of the headline's vector mass (Σ a_f², features
                   attributed to the word; bigram features split between both words,
                   char_wb n-grams assigned to the word containing them)
-      alignment — the fraction of that mass that overlaps the (uniform) member
-                  centroid (Σ a_f·c_f / Σ a_f²), in [0, ~1]. Low alignment with
+      alignment — the fraction of that mass that overlaps the member centroid
+                  (Σ a_f·c_f / Σ a_f²), in [0, ~1]. Low alignment with
                   high weight marks the words pushing the headline away from
                   consensus; high alignment marks shared-with-consensus wording.
 
-    Returns one list per member title: [{token, weight, alignment}], tokens in
-    original order, weights normalized per headline to sum to 1.
+    So 1 - Σ weight·alignment over a headline's words is its distance from the
+    centroid (up to the cap of alignment at 1), provided the centroid is the
+    one the distance was measured from:
+    pass every title of the event and its consensus_weights as `weights`
+    (default: uniform). `rows` limits the attribution, which is the slow part,
+    to those title indices.
+
+    Returns one list per attributed title: [{token, weight, alignment}], tokens
+    in original order, weights normalized per headline to sum to 1.
     """
     vec_dict, vectors = build_event_vectors(member_titles)
-    dense = np.asarray(vectors.todense())
-    centroid = dense.mean(axis=0)
-    norm = np.linalg.norm(centroid)
-    if norm > 0:
-        centroid = centroid / norm
+    if weights is None:
+        weights = np.ones(len(member_titles))
+    centroid = _unit(vectors.T.dot(weights))
 
     word_vec = vec_dict["word"]
     char_vec = vec_dict["char"]
@@ -619,8 +641,9 @@ def token_impacts(member_titles: list[str], max_events_tokens: int = 40) -> list
     n_word = len(word_features)
 
     out = []
-    for i, title in enumerate(member_titles):
-        a = dense[i]
+    for i in range(len(member_titles)) if rows is None else rows:
+        title = member_titles[i]
+        a = vectors[i].toarray().ravel()
         tokens = re.findall(r"\w[\w'’-]*", title)
         lowered = [t.lower() for t in tokens]
         toward = np.zeros(len(tokens))
@@ -820,7 +843,7 @@ def consensus_lean_axis(conn, min_outlets: int = 5, seed: int = 42, n_boot: int 
         Rmask = np.array([le == "right" for le in leans])
         L = _unit(vecs.T.dot(votes * Lmask))
         R = _unit(vecs.T.dot(votes * Rmask))
-        C = _unit(vecs.T.dot(_lean_bucket_weights(outlet_names, votes)))
+        C = _unit(vecs.T.dot(consensus_weights(outlet_names, titles)))
         axis = R - L
         sep = float(np.linalg.norm(axis))
         if sep < 1e-9:

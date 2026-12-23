@@ -735,3 +735,41 @@ def test_escaped_and_plain_copies_of_a_headline_are_the_same_headline(tmp_path):
 def test_headline_text_keeps_literal_angle_brackets():
     assert headline_text("Odds: 3 < 5 &amp; rising") == "Odds: 3 < 5 & rising"
     assert headline_text(None) == ""
+
+
+def test_explorer_word_colours_explain_the_printed_distance(tmp_path):
+    """Each explorer row prints a distance and colours the words behind it. Both
+    must come from the same centroid, so the word attributions add up to the
+    printed distance, also when only a few of the event's headlines are shown
+    and the panel is skewed and wire-heavy."""
+    conn = connect(str(tmp_path / "explorer.db"))
+    wire = "Senate passes infrastructure funding bill"
+    _add_story(conn, 1, [(f"station{i}.example", wire) for i in range(9)] + [
+        ("station9.example", "Senate passes roads and bridges funding bill"),
+        ("nytimes.com", "Senate approves sweeping infrastructure package"),
+        ("cnn.com", "Senate approves sweeping infrastructure package after debate"),
+        ("npr.org", "What the infrastructure package means for commuters"),
+        ("apnews.com", "Infrastructure bill clears Senate"),
+        ("foxnews.com", "Lawmakers ram through costly spending bill"),
+        ("nationalreview.com", "Costly spending bill rewards special interests"),
+    ])
+    data = compute_distances(conn, min_outlets=1)
+    printed = {(r["outlet"], r["event_id"]): r["distance"] for r in data["articles"]}
+
+    detail = e7_consensus._build_events_detail(data["articles"], data["events"])
+
+    assert len(detail) == 1
+    members = detail[0]["members"]
+    assert len({m["lean5"] for m in members}) == len(members) == 5
+    exact = 0
+    for m in members:
+        explained = 1.0 - sum(t["weight"] * t["alignment"] for t in m["tokens"])
+        assert m["distance"] == pytest.approx(printed[m["outlet"], 1], abs=1e-4)
+        # Alignment is capped at 1 for display; a capped word can only make the
+        # explained distance come out larger, never smaller.
+        assert explained > m["distance"] - 2e-3, m["outlet"]
+        if all(t["alignment"] < 1.0 for t in m["tokens"]):
+            exact += 1
+            assert explained == pytest.approx(m["distance"], abs=2e-3), m["outlet"]
+    assert exact >= 3
+    conn.close()
