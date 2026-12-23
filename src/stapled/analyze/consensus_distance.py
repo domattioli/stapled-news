@@ -11,6 +11,12 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.preprocessing import normalize
 
 
+def normalize_headline(title: str | None) -> str:
+    """Key under which two headlines count as the same wire copy: lowercased,
+    with every whitespace run collapsed to one space."""
+    return re.sub(r"\s+", " ", (title or "").strip().lower())
+
+
 def build_event_vectors(titles: list[str]) -> tuple[dict, csr_matrix]:
     """
     Build dual word+char TF-IDF vectors for titles.
@@ -155,7 +161,7 @@ def compute_distances(
         # normalized) so one AP wire story carried verbatim by N outlets counts
         # as a single vote in the consensus, not N. Per-article distances below
         # are still scored individually.
-        norm_titles = [re.sub(r"\s+", " ", (t or "").strip().lower()) for t in titles]
+        norm_titles = [normalize_headline(t) for t in titles]
         dup_counts = {}
         for nt in norm_titles:
             dup_counts[nt] = dup_counts.get(nt, 0) + 1

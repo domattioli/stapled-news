@@ -20,6 +20,7 @@ from stapled.analyze.consensus_distance import (
     compute_distances,
     consensus_lean_axis,
     lean_breakdown,
+    normalize_headline,
     panel_composition,
     panel_spectrum,
     regional_impact,
@@ -439,10 +440,9 @@ def _build_events_detail(article_rows, top_events, max_events=12):
 def _syndication_stats(article_rows):
     """How much of the analyzed corpus is verbatim-syndicated wire copy that the
     consensus centroid now collapses to one effective vote."""
-    import re as _re
     groups = {}
     for r in article_rows:
-        key = (r["event_id"], _re.sub(r"\\s+", " ", (r["title"] or "").strip().lower()))
+        key = (r["event_id"], normalize_headline(r["title"]))
         groups.setdefault(key, []).append(r["outlet"])
     total = len(article_rows)
     collapsed = sum(len(v) - 1 for v in groups.values() if len(v) > 1)
