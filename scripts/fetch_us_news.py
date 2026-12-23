@@ -16,12 +16,14 @@ import io
 import json
 import os
 import re
+import sys
 import time
 import urllib.parse
 import urllib.request
 from datetime import UTC, datetime, timedelta
 
 OUT_DIR = os.environ.get("OUT_DIR", "corpus/us")
+FIELDS = ("domain", "title", "url", "seendate", "source")
 DAYS = int(os.environ.get("FETCH_DAYS", "30"))
 GDELT_QUERIES = [
     '(sourcecountry:US AND (theme:USPEC_POLITICS_GENERAL1 OR theme:ELECTION))',
@@ -190,8 +192,38 @@ def probe_hf(report):
         report.append(f"- HF probe failed: {type(e).__name__}: {e}")
 
 
+def load_prior(path):
+    """
+    Rows of earlier runs, keyed by url. Exits non-zero if the file cannot be read
+    in full: main() overwrites it, so a partial read would drop the rest for good.
+    """
+    rows = {}
+    try:
+        with gzip.open(path, "rt", encoding="utf-8", newline="") as f:
+            reader = csv.DictReader(f)
+            if not set(FIELDS) <= set(reader.fieldnames or ()):
+                raise ValueError(f"columns are {reader.fieldnames}")
+            for prior in reader:
+                rows.setdefault(prior["url"], tuple(prior[k] for k in FIELDS))
+    except Exception as e:  # noqa: BLE001
+        sys.exit(
+            f"error: cannot read the existing corpus {path} "
+            f"({type(e).__name__}: {e}); it was left as it is and nothing was fetched"
+        )
+    return rows
+
+
 def main():
     os.makedirs(OUT_DIR, exist_ok=True)
+    store = os.environ.get("CORPUS_STORE", "git")
+    if store == "supabase":
+        # Supabase holds the corpus: write only this run's rows, no prior merge.
+        out = os.path.join(OUT_DIR, "fetch-latest.csv.gz")
+        prior_rows = {}
+    else:
+        out = os.path.join(OUT_DIR, "headlines.csv.gz")
+        prior_rows = load_prior(out) if os.path.exists(out) else {}
+
     report = [f"# US headline fetch — {datetime.now(UTC).isoformat()}", ""]
     mode = os.environ.get("FETCH_MODE", "all")
     rows = {} if mode == "rss" else fetch_gdelt(DAYS, report)
@@ -203,30 +235,18 @@ def main():
         rows.setdefault(u, r)
     probe_hf(report)
 
-    store = os.environ.get("CORPUS_STORE", "git")
-    if store == "supabase":
-        # Supabase holds the corpus: write only this run's rows, no prior merge.
-        out = os.path.join(OUT_DIR, "fetch-latest.csv.gz")
-    else:
-        out = os.path.join(OUT_DIR, "headlines.csv.gz")
     # Accumulate across runs: prior corpus rows are kept (URL-keyed).
-    if store != "supabase" and os.path.exists(out):
-        try:
-            with gzip.open(out, "rt", encoding="utf-8") as f:
-                for prior in csv.DictReader(f):
-                    rows.setdefault(prior["url"], (
-                        prior["domain"], prior["title"], prior["url"],
-                        prior["seendate"], prior["source"],
-                    ))
-        except Exception as e:  # noqa: BLE001
-            report.append(f"- prior-corpus merge failed: {type(e).__name__}")
+    for u, r in prior_rows.items():
+        rows.setdefault(u, r)
     buf = io.StringIO()
     w = csv.writer(buf)
-    w.writerow(["domain", "title", "url", "seendate", "source"])
+    w.writerow(FIELDS)
     for r in sorted(rows.values()):
         w.writerow(r)
-    with gzip.open(out, "wt", encoding="utf-8") as f:
+    # Replace in one step: a crash while writing must not leave half a corpus.
+    with gzip.open(out + ".tmp", "wt", encoding="utf-8") as f:
         f.write(buf.getvalue())
+    os.replace(out + ".tmp", out)
 
     report.insert(2, f"**Total unique headlines: {len(rows)}**")
     with open(os.path.join(OUT_DIR, "FETCH_REPORT.md"), "w") as f:
