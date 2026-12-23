@@ -852,16 +852,14 @@ def train_stream(
 
             # Dedup and extract
             dedup_new_articles(conn, article_ids)
-            extract_all_unextracted(conn)
-            update_all_framing(conn)
+            extract_all_unextracted(conn, article_ids)
+            update_all_framing(conn, article_ids)
 
-            # Get newly created claim IDs
-            new_claim_ids = []
+            # Get newly created claim IDs. One JSON parameter instead of one per
+            # article: SQLite allows 32,766 bound parameters.
             cursor = conn.execute(
-                "SELECT id FROM claim WHERE article_id IN ({})".format(
-                    ",".join("?" * len(article_ids))
-                ),
-                article_ids,
+                "SELECT id FROM claim WHERE article_id IN (SELECT value FROM json_each(?))",
+                (json.dumps(article_ids),),
             )
             new_claim_ids = [row[0] for row in cursor.fetchall()]
 

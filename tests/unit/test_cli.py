@@ -1,0 +1,78 @@
+"""Tests for the command line interface: exit codes, JSON output, streaming."""
+
+import json
+import sqlite3
+
+import pytest
+from typer.testing import CliRunner
+
+from stapled import cli
+from stapled.db import connect
+
+BODY = "Congress passed a new budget on Monday after a long debate. " * 5
+
+
+def _run(*args):
+    """Run a command with --json. Returns (exit code, parsed output)."""
+    result = CliRunner().invoke(cli.app, [*args, "--json"])
+    lines = result.stdout.strip().splitlines()
+    assert len(lines) == 1, f"expected one JSON object, got: {result.stdout!r}"
+    return result.exit_code, json.loads(lines[0])
+
+
+@pytest.fixture
+def db(tmp_path):
+    return str(tmp_path / "test.db")
+
+
+@pytest.fixture
+def stream(monkeypatch):
+    """Replace the download with given batches of rows."""
+
+    def install(*batches):
+        monkeypatch.setattr(cli, "iter_remote_lines", lambda *_args: iter(batches))
+
+    return install
+
+
+def _row(i, outlet="outlet-a", body=BODY):
+    return {"outlet": outlet, "title": f"Budget story {i}", "body": body, "url": f"http://ex.com/{i}"}
+
+
+def test_train_stream_leaves_other_articles_alone(db, stream):
+    """Articles outside the batch get no claims: train-stream would never align them."""
+    conn = connect(db)
+    conn.execute("INSERT INTO outlet (id, name) VALUES (1, 'other')")
+    conn.execute(
+        "INSERT INTO article (id, outlet_id, url, title, body) VALUES (1, 1, 'u', 'Old story', ?)", (BODY,)
+    )
+    conn.commit()
+    stream([_row(1), _row(2, outlet="outlet-b")])
+
+    exit_code, output = _run("train-stream", "--source", "http://ex.com/x.csv", "--db", db)
+
+    assert exit_code == 0, output
+    assert not conn.execute("SELECT 1 FROM claim WHERE article_id = 1").fetchone()
+    assert output["data"]["new_claims"] > 0
+    unaligned = conn.execute("SELECT COUNT(*) FROM claim WHERE event_id IS NULL").fetchone()[0]
+    assert unaligned == 0
+
+
+def test_train_stream_batch_larger_than_sqlite_variable_limit(db, stream, monkeypatch):
+    """A batch may hold more articles than SQLite allows bound parameters."""
+
+    def connect_with_low_limit(path):
+        conn = connect(path)
+        conn.setlimit(sqlite3.SQLITE_LIMIT_VARIABLE_NUMBER, 20)
+        return conn
+
+    monkeypatch.setattr(cli, "connect", connect_with_low_limit)
+    # These bind parameters of their own and are tested on their own.
+    for name in ("dedup_new_articles", "align_incremental"):
+        monkeypatch.setattr(cli, name, lambda *_args: {"events_created": 0, "claims_aligned": 0})
+    stream([_row(i) for i in range(30)])
+
+    exit_code, output = _run("train-stream", "--source", "http://ex.com/x.csv", "--db", db)
+
+    assert exit_code == 0, output["errors"]
+    assert connect(db).execute("SELECT COUNT(DISTINCT article_id) FROM claim").fetchone()[0] == 30

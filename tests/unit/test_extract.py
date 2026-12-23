@@ -1,5 +1,6 @@
 """Tests for claim extraction."""
 
+import sqlite3
 import tempfile
 from pathlib import Path
 
@@ -114,6 +115,27 @@ def _add_articles(conn, bodies):
     return ids
 
 
+def _articles_with_claims(conn):
+    return {row[0] for row in conn.execute("SELECT DISTINCT article_id FROM claim")}
+
+
+def test_extract_all_unextracted_can_be_limited_to_a_batch(tmp_path):
+    conn = connect(str(tmp_path / "test.db"))
+    old, new = _add_articles(conn, ["Congress passed a new budget."] * 2)
+
+    assert extract_all_unextracted(conn, [])["articles_processed"] == 0
+    # More ids than SQLite allows bound parameters.
+    conn.setlimit(sqlite3.SQLITE_LIMIT_VARIABLE_NUMBER, 20)
+    assert extract_all_unextracted(conn, [new, *range(1000, 1030)]) == {
+        "articles_processed": 1,
+        "claims_created": 1,
+    }
+    assert _articles_with_claims(conn) == {new}
+
+    extract_all_unextracted(conn)
+    assert _articles_with_claims(conn) == {old, new}
+
+
 def test_framing_runs_once_per_claim(tmp_path):
     """Unhedged and strongly hedged claims must not match the 'unframed' filter again."""
     conn = connect(str(tmp_path / "test.db"))
@@ -161,7 +183,9 @@ def test_framing_can_be_limited_to_a_batch(tmp_path):
     extract_all_unextracted(conn)
 
     assert update_all_framing(conn, []) == {"claims_updated": 0}
-    assert update_all_framing(conn, [new, *range(10**6, 10**6 + 40_000)]) == {"claims_updated": 1}
+    # More ids than SQLite allows bound parameters.
+    conn.setlimit(sqlite3.SQLITE_LIMIT_VARIABLE_NUMBER, 20)
+    assert update_all_framing(conn, [new, *range(1000, 1030)]) == {"claims_updated": 1}
     hedging = dict(conn.execute("SELECT article_id, hedging FROM claim").fetchall())
     assert hedging == {old: "none", new: "strong"}
 
