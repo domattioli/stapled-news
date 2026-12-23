@@ -3,7 +3,9 @@
 import tempfile
 from pathlib import Path
 
-from stapled.align.cluster import align
+import pytest
+
+from stapled.align.cluster import _normalize_claim_text, align
 from stapled.db import connect, insert_and_get_id
 
 
@@ -98,3 +100,21 @@ def test_align_respects_min_outlets():
         # Should not create event (needs 2 distinct outlets)
         assert stats["events_created"] == 0
         assert stats["claims_aligned"] == 0
+
+
+@pytest.mark.parametrize(
+    ("title", "expected"),
+    [
+        # "us" is a substring of all of these and must survive untouched.
+        ("House focus on Russia virus status", "house focus on russia virus status"),
+        ("Justice Department sues", "department of justice sues"),
+        ("DOJ sues", "department of justice sues"),
+        ("The US and the U.S. agree", "the united states and the united states agree"),
+        ("US-led talks", "united states-led talks"),
+        ("Voters tell us why", "voters tell us why"),
+        ("GOP, FBI split", "republican party, federal bureau of investigation split"),
+    ],
+)
+def test_alias_normalization_matches_whole_words(title, expected):
+    """Aliases replace whole words, never letters inside another word."""
+    assert _normalize_claim_text("", "", "", title).strip() == expected
