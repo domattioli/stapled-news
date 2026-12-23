@@ -191,3 +191,14 @@ def test_feed_markup_is_not_part_of_the_headline(tmp_db, tmp_path):
     ]
     assert all(r["title"] == r["body"] for r in rows)
     assert dedup_articles(tmp_db) == 1
+
+
+def test_negation_does_not_depend_on_the_apostrophe(tmp_db, tmp_path):
+    """Most outlets print the typographic apostrophe; it was read as an assertion."""
+    rows = _load_titles(tmp_db, tmp_path, [
+        "Senator won't seek reelection",
+        "Senator won\u2019t seek reelection",
+        "Senator won&#8217;t seek reelection",
+        "Senator won the election",
+    ])
+    assert [r["action"] for r in rows] == ["not-occurred"] * 3 + ["occurred"]

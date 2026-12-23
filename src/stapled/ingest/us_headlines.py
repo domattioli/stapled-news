@@ -14,7 +14,7 @@ from stapled.ingest.snapshot import resolve_corpus
 
 # English negation regex for action classification
 ENGLISH_NEGATION = re.compile(
-    r"\b(not|no|denies|denied|refutes|rejects|debunk(?:s|ed)?|false|fake|hoax|won't|cancels|cancelled)\b",
+    r"\b(not|no|denies|denied|refutes|rejects|debunk(?:s|ed)?|false|fake|hoax|won['\u2019]t|cancels|cancelled)\b",
     re.IGNORECASE,
 )
 
