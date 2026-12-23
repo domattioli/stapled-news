@@ -2,6 +2,7 @@
 
 import csv
 import io
+import random
 import re
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -67,7 +68,7 @@ def site():
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     server.site = Site()
     server.site.url = f"http://127.0.0.1:{server.server_port}/data.csv"
-    threading.Thread(target=server.serve_forever, daemon=True).start()
+    threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()
     yield server.site
     server.shutdown()
     server.server_close()
@@ -210,3 +211,67 @@ def test_missing_header_on_resume_is_an_error(site, conn):
     with pytest.raises(RuntimeError, match="header"):
         _read(site, conn)
     assert _cursor(conn) == before
+
+
+TRICKY = [
+    (1, "plain"),
+    (2, "Trump\u2019s \u201cbig\u201d plan"),
+    (3, 'he said "no", then\nleft'),
+    (4, ""),
+    (5, "caf\u00e9, \U0001f5f3\ufe0f"),
+]
+
+
+def test_dropped_connection_stores_no_partial_row(site, conn):
+    """A read that ends early was taken as the end of the file."""
+    site.etag, site.body = '"v1"', _csv(OLD)
+    site.cut = len(_csv(OLD[:3])) + 4  # inside "3,old 3"
+
+    rows = []
+    with pytest.raises(ConnectionError, match="resume"):
+        for batch in iter_remote_lines(site.url, 10_000, conn):
+            rows.extend(batch)
+    assert rows == _dicts(OLD[:3])
+    assert _cursor(conn) == (len(_csv(OLD[:3])), '"v1"', 3, 0)
+
+    site.cut = None
+    assert _read(site, conn) == _dicts(OLD[3:])
+
+
+@pytest.mark.parametrize("newline", ["\n", "\r\n"])
+@pytest.mark.parametrize("final_newline", [True, False])
+def test_dropping_the_connection_at_any_byte_loses_and_repeats_nothing(
+    site, conn, newline, final_newline
+):
+    site.etag, body = '"v1"', _csv(TRICKY, newline)
+    site.body = body if final_newline else body[: -len(newline)]
+    for cut in range(1, len(site.body)):
+        conn.execute("DELETE FROM source_cursor")
+        rows = []
+        for site.cut in (cut, None):
+            try:
+                for batch in iter_remote_lines(site.url, 20, conn):
+                    rows.extend(batch)
+            except ConnectionError:
+                pass
+        assert rows == _dicts(TRICKY), f"connection dropped after byte {cut}"
+        assert _cursor(conn) == (len(site.body), '"v1"', len(TRICKY), 1)
+
+
+@pytest.mark.parametrize("seed", range(4))
+def test_stopping_after_any_batch_loses_and_repeats_nothing(site, conn, seed):
+    """Files longer than one 8192-byte read, stopped by the consumer at random."""
+    rng = random.Random(seed)
+    alphabet = ["a", " ", ",", '"', "\n", "\u2019", "\u00e9", "\U0001f5f3"]
+    expected = [
+        (i, ("t" + "".join(rng.choices(alphabet, k=rng.randint(0, 60))) + "t"))
+        for i in range(400)
+    ]
+    site.etag, site.body = '"v1"', _csv(expected)
+    assert len(site.body) > 2 * 8192
+
+    rows = []
+    while not (conn.execute("SELECT MAX(done) FROM source_cursor").fetchone()[0]):
+        rows += _read(site, conn, rng.randint(1, 3000), max_batches=rng.randint(1, 4))
+    assert rows == _dicts(expected)
+    assert _cursor(conn) == (len(site.body), '"v1"', len(expected), 1)

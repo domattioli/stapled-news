@@ -21,7 +21,8 @@ def iter_remote_lines(
     Yield lists of CSV rows (dicts), batch_bytes ≈ bytes yielded before yield.
     Record splitting: if quoting=True, split on newlines OUTSIDE quotes (RFC 4180).
     If quoting=False, split on plain newlines (no quote logic).
-    On completion, set done=1 in source_cursor.
+    On completion, set done=1 in source_cursor. If the connection drops, yield the
+    complete records, keep the cursor after the last one and raise ConnectionError.
 
     Args:
         url: Remote CSV URL
@@ -85,8 +86,10 @@ def iter_remote_lines(
         consumed_bytes = 0  # Track exact file bytes consumed from all complete records
         malformed_count = 0
         total_records = 0
+        received = byte_offset  # File position reached, complete record or not
 
         for chunk in iter(lambda: response.read(8192), b""):
+            received += len(chunk)
             # Latin-1 maps each byte to one character: a chunk may end inside
             # a UTF-8 character, and len() keeps counting bytes of the file.
             buffer += chunk.decode("latin-1")
@@ -146,6 +149,12 @@ def iter_remote_lines(
                     batch_byte_count = 0
                     consumed_bytes = 0
 
+        # read() reports a dropped connection as a normal end of data. The rest
+        # of the buffer is then part of a record and is read again on resume.
+        is_complete = total_size is None or received >= total_size
+        if not is_complete:
+            buffer = ""
+
         # Handle final incomplete record (file without trailing newline)
         if buffer:
             consumed_bytes += len(buffer)
@@ -187,9 +196,11 @@ def iter_remote_lines(
                 )
 
         # Mark as done only if we've read all bytes
-        is_complete = total_size is None or byte_offset >= total_size
-        if is_complete:
-            _mark_done(conn, cursor_id)
+        if not is_complete:
+            raise ConnectionError(
+                f"{url} ended at byte {received} of {total_size}; run again to resume"
+            )
+        _mark_done(conn, cursor_id)
 
 def _fetch_header(url: str, delimiter: str) -> list[str] | None:
     """Column names from the first record of url. None if there are none."""

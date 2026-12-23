@@ -242,7 +242,7 @@ def test_iter_remote_lines_resume_with_header_fetch(tmp_path):
     data_response = MagicMock()
     data_response.headers = {
         "ETag": '"abc123"',
-        "Content-Range": f"bytes 100-{100 + len(csv_data)}/200",
+        "Content-Range": f"bytes 100-{99 + len(csv_data)}/{100 + len(csv_data)}",
     }
     data_response.read = MagicMock(side_effect=[csv_data.encode("utf-8"), b""])
     data_response.__enter__ = MagicMock(return_value=data_response)
