@@ -1,5 +1,6 @@
 """Known-answer tests for the contested-subgroup bootstrap."""
 
+import hashlib
 import importlib.util
 import json
 import pathlib
@@ -105,3 +106,18 @@ def test_main_writes_both_versions_without_touching_the_input(tmp_path, monkeypa
     assert (result["contested"]["n"], result["all_events"]["n"]) == (2, 3)
     assert result["contested_mean_by_label"]["0"] == {"n": 1, "mean_improvement": -0.125}
     assert source.read_bytes() == before
+
+
+def test_committed_result_follows_from_the_committed_rows():
+    results = SCRIPT.parents[1] / "results_us"
+    committed = json.loads((results / "bootstrap_contested_mae.json").read_text())
+    raw = (results / "ab_test_reliability_pyramid.json").read_bytes()
+    assert hashlib.sha256(raw).hexdigest() == committed["input_sha256"]
+    fresh = boot.analyze_contested(json.loads(raw)["per_event"], seed=1)
+    for key in ("n", "n_improved", "n_worsened", "n_tied"):
+        assert fresh[key] == committed["contested"][key]
+    assert fresh["mean_improvement"] == pytest.approx(committed["contested"]["mean_improvement"])
+    # Another seed moves the interval ends by Monte Carlo error only.
+    assert fresh["percentile_interval"] == pytest.approx(
+        committed["contested"]["percentile_interval"], abs=0.002
+    )

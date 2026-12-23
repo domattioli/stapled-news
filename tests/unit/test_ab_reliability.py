@@ -114,8 +114,9 @@ def test_tied_panel_gives_no_label():
 
 
 def test_score_of_one_half_earns_half_credit():
-    rows = [{"s": 0.5, "anchor_label": 1}, {"s": 0.5, "anchor_label": 0}, {"s": 0.9, "anchor_label": 1}]
-    assert ab.accuracy(rows, "s") == pytest.approx(2 / 3)
+    rows = [{"s": 0.5, "anchor_label": 1}, {"s": 0.9, "anchor_label": 1}]
+    assert ab.accuracy(rows, "s") == 0.75
+    assert ab.accuracy([{"s": 0.5, "anchor_label": 0}, {"s": 0.9, "anchor_label": 0}], "s") == 0.25
 
 
 def test_planted_reliability_difference_is_detected():

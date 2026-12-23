@@ -1,6 +1,6 @@
 # Spec 004: Reliability-weighted pyramid scoring — feasibility test
 
-**Status:** spike result, NOT a feature spec for implementation. Re-scoped after an adversarial review (Luna, GPT-5.6) found the original single-event proof-of-concept invalid. See `.claude/handoffs/2026-09-07-stapled-pyramid-headline.md` in `agents_Inc` for full prior-session narrative.
+**Status:** spike result, NOT a feature spec for implementation. Outcome: undetermined, no validated improvement (see Results). Re-scoped after an adversarial review (Luna, GPT-5.6) found the original single-event proof-of-concept invalid. See `.claude/handoffs/2026-09-07-stapled-pyramid-headline.md` in `agents_Inc` for full prior-session narrative.
 
 ## Motivation
 
@@ -83,23 +83,66 @@ The panel says 1 on 108 of 116 events, so most of the accuracy is base rate. The
 
 Full output: `results_us/ab_test_reliability_pyramid.json` (byte-identical to PR #40).
 
-**Verdict: no validated improvement.** Reliability-weighting produces a marginally lower MAE but identical thresholded accuracy on this corpus and this panel. The two schemes are not meaningfully different once measured against an independent, non-circular target — this is the same direction of skepticism the adversarial review raised about the original PoC, now backed by a train/test test against an external panel rather than a single-event divergence.
+### Interval on the contested-event gap (issue #41)
 
-Read together with the 4,276-vs-395 filter drop: of 4,276 real events, only 395 (9.2%) had both enough outlet coverage and any panel-outlet coverage at all — panel coverage is the binding constraint, not corpus size. A different or larger panel could change this result; this test does not rule that out.
+Primary analysis on the committed PR #40 rows, output in `results_us/bootstrap_contested_mae.json`. Positive values favour reliability weighting.
+
+| Quantity | Contested events | All events |
+|---|---|---|
+| Events | 25 | 116 |
+| Mean improvement in absolute error | 0.0125 | 0.0027 |
+| 95% percentile bootstrap interval | -0.0059 to 0.0317 | -0.0013 to 0.0071 |
+| 95% BCa interval (check) | -0.0048 to 0.0330 | -0.0009 to 0.0077 |
+| Sign-flip p-value (check) | 0.22 | 0.22 |
+| Improved / worsened / tied | 13 / 12 / 0 | 13 / 12 / 91 |
+| Leave-one-out range of the mean | 0.0071 to 0.0170 | 0.0015 to 0.0036 |
+
+The interval contains zero and both checks agree with it. No single event decides this: the mean stays positive whichever event is left out. The median improvement is 0.0030, a quarter of the mean, so a few events carry most of the gap. The largest gain (0.14) is an event with two non-panel articles, where weighting only breaks a 1-1 tie. The mean is similar on the 4 label-0 events (0.016) and the 21 label-1 events (0.012), so the gap is not only a push towards the majority label; four events are too few to say more.
+
+### Partial-panel sensitivity check (28 of 32 anchor outlets), not a rerun of PR #40
+
+Output in `results_us/partial_panel_sensitivity.json`. One deviation from the plan, which cannot change a number: each split ran one EM restart instead of five, because all five were byte-identical on seed 42. To reproduce, keep the snapshot rows with seendate up to 2026-08-13 in `cut.csv`, then:
+
+```
+stapled load-us-headlines --path cut.csv --db partial.db
+stapled align-cmd --db partial.db
+python scripts/ab_test_reliability_pyramid.py --db partial.db --out OUT.json --n-splits 30 --restarts 1 \
+  --panel-csv results/e4_external.csv results/e4_external_fnn.csv
+```
+
+The rebuilt corpus gives 4,262 events (PR #40: 4,276), of which 367 are eligible under the corrected rule and 378 under the PR #40 rule (PR #40: 395).
+
+| Quantity over 30 split seeds | Value |
+|---|---|
+| Intervals above zero / containing zero / below zero | 1 / 29 / 0 |
+| Mean improvement: minimum, quartiles, maximum | -0.0223, -0.0018, 0.0048, 0.0085, 0.0149 |
+| Seeds with a positive mean | 21 |
+| Contested events per split | 13 to 25 |
+| Distinct contested events over all seeds | 66, each in 8.8 splits on average |
+
+By the rule fixed in advance this is undetermined. The sign of the mean changes with the split seed, and the PR #40 mean of 0.0125 lies in the upper quarter of this distribution. In 25 of the 30 splits a constant prediction of 1 has a lower MAE than either scheme.
+
+**Verdict: undetermined, with no validated improvement.** On this split and this panel the data fit both a small loss and a moderate gain from reliability weighting. The earlier wording, that the two schemes "are not meaningfully different", claimed more than the test shows: it did not establish equivalence. The opposite claim, a real benefit on contested events, is not supported either. Equal thresholded accuracy says little here, because 91 of 116 events are unanimous and give both schemes the same score.
+
+Read together with the 4,276-vs-395 filter drop: of 4,276 real events, only 395 (9.2%) had both enough outlet coverage and any panel-outlet coverage at all — panel coverage is the binding constraint, not corpus size. A different or larger panel could change this result.
 
 ## Limitations
 
 - **Proxy ground truth, not truth.** "The reference panel says X" is an independently-sourced signal, not a metaphysical truth oracle — MBFC's `fact: high` label is itself a human editorial judgment about outlets, not events. Treat the reported accuracy/MAE numbers as "agreement with a trusted-outlet panel," not "correctness."
 - **SCU granularity is event-level, not sub-event.** This test validates reliability-weighting at the same granularity `stapled-news`'s EM already operates at (one binary claim per event). It does not test the original ambition — weighting sub-claims *within* one story to synthesize a single reliability-aware headline — because the extraction pipeline doesn't yet decompose one event into multiple atomic sub-claims. That remains unbuilt and untested.
 - **The observation is a negation-word flag.** `us_headlines.py` stores `not-occurred` when a headline contains a word such as "no", "not", "rejects" or "fake". "Trump says no deal" becomes 0 although it reports the event. Both the scores and the panel label inherit this coding, so the test measures agreement on negation wording as much as agreement on events.
-- **Shared copy.** Wire outlets can sit in the panel while other outlets republish their headlines. The panel is external to the weights, but not independent of the scored headlines. No dedup step was run.
+- **Shared copy.** Wire outlets can sit in the panel while other outlets republish their headlines. The panel is external to the weights, but not independent of the scored headlines. No dedup step was run. In the rebuilt corpus, 155 of 367 eligible events have an identical headline on the panel side and the non-panel side, and in 185 events at least one outlet votes more than once.
 - **Reference panel is small and US/English-language MBFC-rated only** (32 outlets, 9.2% event coverage) — results may not generalize to outlets or event types outside that overlap.
 - **EM restarts, degeneracy and class orientation**: the script keeps the best log-likelihood among non-degenerate fits and raises if every fit is degenerate. A non-converged fit is not discarded; its status is reported. The 5 restarts give byte-identical fits, because the first E-step overwrites the random starting posteriors, so restart selection protects against nothing in this build. The EM orients its two classes only by mean reliability ≥ 0.5; the script now reports how often the fitted states agree with the train majority, so that a switched solution is visible.
-- Reliability estimate here is a single point estimate (mean of sens/spec) per outlet; no confidence interval reported, so the near-tie between schemes is a qualitative read, not a hypothesis-tested difference.
+- **Scope of the interval.** The bootstrap resamples events only. It holds the split seed, the fitted weights and the panel fixed, so the true uncertainty is larger. The partial-panel check shows the split-seed part: the mean ranges from -0.022 to 0.015.
+- **Low power.** The contested subgroup has 25 events, and 13 of them have a single panel article as their label. If the observed mean and spread were the true ones, about 120 contested events would be needed for 80% power.
+- **The partial panel is a selected panel.** The committed E4 files list only outlets that passed E4's filters, so the 4 missing outlets are not missing at random. Their names cannot be recovered from the committed files. In this check they count as ordinary outlets.
+- **Weights are weakly separated.** In the partial-panel check the mean fitted reliability is 0.53 to 0.56, close to the 0.5 at which the EM flips its classes. The fitted states still agree with the train majority on 96% to 99% of events, so no split was switched. Between 5 and 40 test outlets per split have no train claim and get the default weight 0.5.
+- Reliability is a single point estimate (mean of sensitivity and specificity) per outlet; its own uncertainty is not propagated.
 
 ## Recommendation
 
-Do not implement reliability-weighted pyramid scoring as a shipped feature on the strength of this result — it does not clear its own bar. If revisited: (a) grow the reference panel (more MBFC-rated outlets, or a second independent rating source) to raise the 9.2% coverage ceiling and get a real confidence interval on the MAE gap, and (b) build genuine within-event sub-claim (SCU) decomposition in `extract/claims.py` before attempting the original per-story pyramid comparison — the event-level test here is a necessary precursor, not a substitute for that.
+Do not implement reliability-weighted pyramid scoring as a shipped feature on the strength of this result: the interval contains zero. If revisited: (a) grow the reference panel (more MBFC-rated outlets, or a second independent rating source) until there are enough contested events for a decisive interval, (b) collapse syndicated copies and replace the negation-word flag before the comparison, and (c) build genuine within-event sub-claim (SCU) decomposition in `extract/claims.py` before attempting the original per-story pyramid comparison — the event-level test here is a necessary precursor, not a substitute for that.
 
 ## Corrections after review
 

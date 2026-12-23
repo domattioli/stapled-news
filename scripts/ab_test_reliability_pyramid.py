@@ -260,6 +260,7 @@ def main() -> None:
     parser.add_argument("--out", required=True, help="result JSON; must not exist yet")
     parser.add_argument("--seed", type=int, default=SEED, help="first split seed")
     parser.add_argument("--n-splits", type=int, default=1, help="number of consecutive seeds")
+    parser.add_argument("--restarts", type=int, default=5, help="EM restarts per split")
     parser.add_argument("--note", help="free text stored in the result, such as what the run is not")
     parser.add_argument("--panel-csv", nargs="+", help="read fact ratings from these CSV files")
     args = parser.parse_args()
@@ -271,12 +272,14 @@ def main() -> None:
     conn = sqlite3.connect(args.db)
     claims, panel = load_real_claims(conn), get_panel_outlets(conn, args.panel_csv)
     if args.n_splits > 1:
-        result = run_split_seeds(claims, panel, list(range(args.seed, args.seed + args.n_splits)))
+        seeds = list(range(args.seed, args.seed + args.n_splits))
+        result = run_split_seeds(claims, panel, seeds, args.restarts)
     else:
-        result = run_split(claims, panel, args.seed)
+        result = run_split(claims, panel, args.seed, args.restarts)
     names = dict(conn.execute("SELECT id, name FROM outlet"))
     result = {
         "note": args.note,
+        "em_restarts": args.restarts,
         "n_events": len(claims),
         "panel_outlets": sorted(names[o] for o in panel),
         **result,

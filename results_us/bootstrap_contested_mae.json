@@ -1,0 +1,63 @@
+{
+  "input": "results_us/ab_test_reliability_pyramid.json",
+  "input_sha256": "ea494e55bc5366ddb8c30d4b16bc33e007905bac3cfb1e78ae568d6e3627b95f",
+  "seed": 42,
+  "n_resamples": 20000,
+  "confidence": 0.95,
+  "contested": {
+    "n": 25,
+    "mean_improvement": 0.012481276778803561,
+    "percentile_interval": [
+      -0.005871376765433001,
+      0.03171768976195902
+    ],
+    "bca_interval": [
+      -0.004825516269679818,
+      0.03303587167794522
+    ],
+    "sign_flip_p_value": 0.2207889605519724,
+    "n_improved": 13,
+    "n_worsened": 12,
+    "n_tied": 0,
+    "median_improvement": 0.0030038239849365933,
+    "min_improvement": -0.09716762967734738,
+    "max_improvement": 0.14056210763401522,
+    "leave_one_out_mean_range": [
+      0.007144575493169741,
+      0.017049981214476515
+    ]
+  },
+  "all_events": {
+    "n": 116,
+    "mean_improvement": 0.002689930340259388,
+    "percentile_interval": [
+      -0.001337802517591417,
+      0.007138990331549627
+    ],
+    "bca_interval": [
+      -0.0009297579456700777,
+      0.007748411372352439
+    ],
+    "sign_flip_p_value": 0.2223888805559722,
+    "n_improved": 13,
+    "n_worsened": 12,
+    "n_tied": 91,
+    "median_improvement": 0.0,
+    "min_improvement": -0.09716762967734738,
+    "max_improvement": 0.14056210763401522,
+    "leave_one_out_mean_range": [
+      0.0014910418420528155,
+      0.0035582569491081424
+    ]
+  },
+  "contested_mean_by_label": {
+    "0": {
+      "n": 4,
+      "mean_improvement": 0.015745708669122623
+    },
+    "1": {
+      "n": 21,
+      "mean_improvement": 0.011859480228266597
+    }
+  }
+}
