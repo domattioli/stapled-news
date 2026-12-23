@@ -110,20 +110,21 @@ def test_class_prior_follows_the_stream():
     assert abs(np.mean(estimates) - 0.85) < 0.06, estimates
 
 
-def test_class_prior_is_the_same_with_and_without_the_posteriors_argument():
+def test_class_prior_uses_the_posteriors_argument_if_given():
+    """Without it, pi moves towards the posteriors that e_step_batch put in batch_stats."""
     conn, outlet_ids, event_ids, _ = _planted_stream(3, np.full(5, 0.8), np.full(5, 0.8), n_events=20)
-    pis = []
-    for pass_them in (True, False):
+    gamma = 2**-0.6  # step size of batch 0
+    given = {event_id: np.array([0.9, 0.1]) for event_id in event_ids}
+    for posteriors in (None, given):
         for table in ("em_suffstats", "em_state", "reliability_snapshot"):
             conn.execute(f"DELETE FROM {table}")
         em = OnlineEM(outlet_ids, conn=conn)
         result = em.e_step_batch(event_ids)
-        if pass_them:
-            em.accumulate(result["batch_stats"], 0)
-        else:
-            em.accumulate(result["batch_stats"], 0)
-        pis.append(em.pi)
-    assert pis[0] == pis[1] != 0.5
+        share = np.mean([p[1] for p in (posteriors or result["posteriors"]).values()])
+        em.accumulate(result["batch_stats"], 0, posteriors=posteriors)
+        assert em.pi == pytest.approx((1 - gamma) * 0.5 + gamma * share)
+        # The two sources must differ, or ignoring the argument would go unnoticed
+        assert (share < 0.2) == (posteriors is given)
 
 
 def test_tiny_batches_do_not_swap_the_two_states():
