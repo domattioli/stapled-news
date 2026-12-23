@@ -1,6 +1,7 @@
 """Tests for incremental alignment."""
 
 import json
+import sqlite3
 
 import numpy as np
 import pytest
@@ -173,3 +174,25 @@ def test_frozen_vocab_vectorizes_a_headline_as_the_first_batch_did():
     for claim_id in repeated:
         vec = _centroid(conn, _event_of(conn, claim_id))
         assert max(np.dot(vec, other) for other in first) == pytest.approx(1.0)
+
+
+def _random_headlines(rng, n, n_words=60, length=6):
+    words = [f"word{chr(97 + i // 26)}{chr(97 + i % 26)}" for i in range(n_words)]
+    stories = [rng.choice(words, length, replace=False) for _ in range(n // 4)]
+    headlines = []
+    for _ in range(n):
+        story = list(stories[rng.integers(len(stories))])
+        if rng.random() < 0.5:
+            story[rng.integers(length)] = words[rng.integers(n_words)]
+        headlines.append(" ".join(story))
+    return headlines
+
+
+def test_batch_may_hold_more_claims_than_sqlite_allows_variables():
+    """The upstream limit is 32,766; builds differ, so the test sets a low one."""
+    conn = connect(":memory:")
+    headlines = _random_headlines(np.random.default_rng(1), 60)
+    claims = _add_claims(conn, headlines)
+    conn.setlimit(sqlite3.SQLITE_LIMIT_VARIABLE_NUMBER, 20)
+    assert align_incremental(conn, claims)["claims_aligned"] == 60
+    assert align_incremental(conn, _add_claims(conn, headlines))["claims_aligned"] == 60
