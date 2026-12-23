@@ -57,3 +57,38 @@ def test_digest_does_not_depend_on_a_digest_from_an_earlier_export():
     first = build_export(minimal_analysis(), [])
     second = build_export(first["analysis"], first["events"])
     assert second == first
+
+
+def _event_with_evidence(**changes):
+    evidence = {
+        "article_id": "a", "outlet": "Example", "url": "https://example.test/a", "headline": "Government approves plan",
+        "occurrence_id": "atom-a", "reporting_group_id": "rg-a", "span": [0, 24], "span_convention": "utf8-codepoint-halfopen",
+        "scope": {"event_id": "e", "aspect": "decision"}, "relation": "support", "rule": "exact_scope_v1", **changes,
+    }
+    coverage = {"raw_sources": 1, "independent_groups": 1, "represented_target_mass": 1.0, "missing_strata": []}
+    return {"event_id": "e", "as_of": "2026-09-15T00:00:00Z", "facts": [{"evidence": [evidence]}], "profiles": [], "coverage": coverage}
+
+
+@pytest.mark.parametrize("span", [[0, 25], [5, 5], [6, 5], [-1, 5]])
+def test_evidence_span_must_select_text_inside_the_headline(span):
+    validate_export(build_export(minimal_analysis(), [_event_with_evidence()]))
+    with pytest.raises(ValueError, match="invalid exact evidence span"):
+        validate_export(build_export(minimal_analysis(), [_event_with_evidence(span=span)]))
+
+
+def test_evidence_from_another_event_is_refused():
+    event = _event_with_evidence(scope={"event_id": "other", "aspect": "decision"})
+    with pytest.raises(ValueError, match="scope differs"):
+        validate_export(build_export(minimal_analysis(), [event]))
+
+
+@pytest.mark.parametrize("counts", [{}, {"heldout_actual": 79, "adjudicated_actual": 80}, {"heldout_actual": 80, "adjudicated_actual": 79}])
+def test_published_model_needs_eighty_heldout_and_eighty_adjudicated(counts):
+    analysis = minimal_analysis()
+    analysis["estimator"] = {"mode": "categorical_em", "status": "published"}
+    analysis["evaluation"]["status"] = "pass"
+    analysis["annotation_counts"] = {"heldout_actual": 80, "adjudicated_actual": 80}
+    validate_export(build_export(analysis, []))
+    analysis["annotation_counts"] = counts
+    with pytest.raises(ValueError, match="held-out adjudication"):
+        validate_export(build_export(analysis, []))

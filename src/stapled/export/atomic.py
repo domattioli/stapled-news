@@ -65,7 +65,7 @@ def _validate_evidence(evidence: dict, event_id: str | int) -> None:
     if missing:
         raise ValueError(f"evidence missing required fields: {sorted(missing)}")
     start, end = evidence["span"]
-    if evidence["span_convention"] != "utf8-codepoint-halfopen" or start < 0 or end < start:
+    if evidence["span_convention"] != "utf8-codepoint-halfopen" or not 0 <= start < end <= len(evidence["headline"]):
         raise ValueError("invalid exact evidence span")
     if evidence["scope"].get("event_id") != event_id:
         raise ValueError("evidence event scope differs from event")
