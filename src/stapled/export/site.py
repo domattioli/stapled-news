@@ -42,7 +42,7 @@ def export_run(conn: sqlite3.Connection, run_id: int, out_dir: str) -> None:
         if not recovery_row or recovery_row[0] != "PASS":
             raise GateError(
                 f"Synthetic run {run_id} lacks PASS recovery verdict. "
-                "Run 'stapled score --run {run_id}' first."
+                f"Run 'stapled score --run {run_id}' first."
             )
 
     # Load events

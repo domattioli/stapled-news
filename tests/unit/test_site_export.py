@@ -2,15 +2,18 @@
 
 import json
 
+import pytest
+
 from stapled.db import connect, insert_and_get_id
 from stapled.export.site import export_run
+from stapled.gates import GateError
 
 
 def _run_db(tmp_path, outlets, event_label="Senate passes bill", corpus_id=None):
     """A converged run over the given outlets with one event."""
     conn = connect(str(tmp_path / "run.db"))
     if corpus_id is not None:
-        conn.execute("INSERT INTO corpus (id, seed, params_json, created_at) VALUES (?, 1, '{}', '2024-01-01')", (corpus_id,))
+        conn.execute("INSERT INTO corpus (id, seed) VALUES (?, 1)", (corpus_id,))
     run_id = insert_and_get_id(
         conn,
         "INSERT INTO inference_run (created_at, corpus_id, claim_set_hash, status, iterations, "
@@ -62,3 +65,10 @@ def test_report_escapes_headline_markup(tmp_path):
     page, _ = _export(tmp_path, conn, run_id)
     assert "<img src=x" not in page
     assert "&lt;img src=x onerror=alert(1)&gt;" in page
+
+
+def test_unscored_synthetic_run_is_refused_with_a_usable_command(tmp_path):
+    conn, run_id = _run_db(tmp_path, ["a.example"], corpus_id=1)
+    with pytest.raises(GateError, match=f"stapled score --run {run_id}'"):
+        export_run(conn, run_id, str(tmp_path / "site"))
+    assert not list((tmp_path / "site").glob("*.html"))
