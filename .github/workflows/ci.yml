@@ -32,9 +32,8 @@ jobs:
       - name: Run tests
         run: pytest -q
 
-      - name: Consensus regression (was manual-only)
+      - name: Consensus regression
         run: node test_consensus.js
-        continue-on-error: true
 
       - name: Browser extension (rules and manifest; the page test needs Playwright and is skipped here)
         run: node --test extension/test/*.test.js
