@@ -44,6 +44,31 @@ The numbers in Results come from the PR #40 version of the script (commit 5e4b19
 6. Per test event: `naive_score` = mean observation across the articles of non-panel outlets; `reliability_score` = reliability-weighted mean across the same articles, with weight 0.5 for an outlet that has no train claim; `anchor_label` = majority observation among the articles of panel outlets (excluded from step 5 entirely). The article votes, as in the batch EM (`src/stapled/infer/em.py`); syndicated copies are not collapsed.
 7. Compare both scores to `anchor_label` via MAE and thresholded accuracy.
 
+## Analysis plan for the contested-event interval (issue #41)
+
+This section was written and committed before either analysis below was run.
+
+**Primary analysis.** Input: the committed PR #40 `per_event` rows, unchanged. Subgroup: contested events, `0 < naive_score < 1`. Statistic: the mean of `d = |naive_score - anchor_label| - |reliability_score - anchor_label|`, so a positive value favours reliability weighting. Interval: paired percentile bootstrap, 95%, 20,000 resamples of events, seed 42 (`scripts/bootstrap_contested_mae.py`).
+
+| Outcome | Meaning |
+|---|---|
+| Interval wholly above zero | On this split and this panel, reliability weighting has a lower error on contested events. It is a conditional benefit on a proxy, not a general one. |
+| Interval contains zero | Undetermined. "No validated improvement" stands, but equivalence is not shown either. |
+| Interval wholly below zero | Reliability weighting has a higher error on contested events of this split. |
+
+Checks, which do not replace the primary interval: the BCa interval and a two-sided sign-flip p-value (the subgroup is small and skewed), the leave-one-out range of the mean, the same analysis over all events, and the mean of d by panel label. The last one matters because the panel label is mostly 1: a scheme that only pushes scores towards 1 gains on label-1 events and loses on label-0 events. If a check disagrees with the primary interval, the result is reported as fragile.
+
+The interval treats the events as the only source of randomness. It does not cover the choice of split seed, the fitted weights or the panel.
+
+**Partial-panel sensitivity check (28 of 32 anchor outlets), not a rerun of PR #40.** The MBFC label file is not in this repository, so a full rerun is not possible here. Two committed result files, `results/e4_external.csv` and `results/e4_external_fnn.csv`, carry MBFC ratings for the outlets that passed the filters of experiment E4. The missing panel outlets are therefore not missing at random, and they act as ordinary outlets in this check. Fixed in advance:
+
+- Corpus: snapshot `headlines-2026-11-18.csv.gz`, rows with seendate up to and including 2026-08-13. This keeps 37,385 articles from 321 outlets; PR #40 reports 37,358 and 323. The cutoff is not tuned further.
+- Statistic: the primary statistic above, once per split seed, for the 30 split seeds 42 to 71, with the current script.
+- Report: all seeds, the distribution of the mean, and the shares of seeds whose interval lies above zero, below zero, or contains zero.
+- Reading: "stable benefit" needs at least half of the intervals above zero and none below; "stable harm" is the mirror image; anything else is undetermined. All seeds split the same events, so they are not independent samples and their shares are not a significance level.
+
+The committed PR #40 rows stay the primary evidence for issue #41, whatever this check shows.
+
 ## Results
 
 269 train events (258 non-anchor outlets), 116 test events scored against the reference panel:

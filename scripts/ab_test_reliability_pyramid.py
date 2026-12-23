@@ -35,6 +35,7 @@ import sqlite3
 from pathlib import Path
 
 import numpy as np
+from bootstrap_contested_mae import analyze_contested, contested
 
 from stapled.infer.em import _run_em_single
 from stapled.infer.model import RunConfig
@@ -217,11 +218,48 @@ def _mae(rows: list[dict], key: str) -> float:
     return float(np.mean([abs(r[key] - r["anchor_label"]) for r in rows]))
 
 
+def run_split_seeds(
+    claims_by_event: dict[int, list[dict]], panel: set[int], seeds: list[int], restarts: int = 5
+) -> dict:
+    """Repeat the test over split seeds and describe the spread of the contested improvement.
+
+    Every split draws from the same events, so the seeds are NOT independent
+    samples: the shares below describe sensitivity to the split, not evidence
+    that adds up."""
+    splits, event_seeds = [], {}
+    for seed in seeds:
+        result = run_split(claims_by_event, panel, seed, restarts)
+        for row in contested(result["per_event"]):
+            event_seeds[row["event_id"]] = event_seeds.get(row["event_id"], 0) + 1
+        splits.append({**result["summary"], "contested": analyze_contested(result["per_event"])})
+
+    means = [s["contested"]["mean_improvement"] for s in splits]
+    intervals = [s["contested"]["percentile_interval"] for s in splits]
+    n_above = sum(low > 0 for low, _ in intervals)
+    n_below = sum(high < 0 for _, high in intervals)
+    return {
+        "aggregate": {
+            "n_splits": len(splits),
+            "mean_improvement_min_q25_median_q75_max": np.quantile(
+                means, [0, 0.25, 0.5, 0.75, 1]
+            ).tolist(),
+            "n_mean_above_zero": sum(m > 0 for m in means),
+            "n_interval_above_zero": n_above,
+            "n_interval_below_zero": n_below,
+            "n_interval_straddling_zero": len(splits) - n_above - n_below,
+            "n_distinct_contested_events": len(event_seeds),
+            "mean_seeds_per_contested_event": float(np.mean(list(event_seeds.values()))),
+        },
+        "splits": splits,
+    }
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.strip().splitlines()[0])
     parser.add_argument("--db", default="stapled.db", help="aligned database")
     parser.add_argument("--out", required=True, help="result JSON; must not exist yet")
-    parser.add_argument("--seed", type=int, default=SEED, help="split seed")
+    parser.add_argument("--seed", type=int, default=SEED, help="first split seed")
+    parser.add_argument("--n-splits", type=int, default=1, help="number of consecutive seeds")
     parser.add_argument("--note", help="free text stored in the result, such as what the run is not")
     parser.add_argument("--panel-csv", nargs="+", help="read fact ratings from these CSV files")
     args = parser.parse_args()
@@ -232,7 +270,10 @@ def main() -> None:
 
     conn = sqlite3.connect(args.db)
     claims, panel = load_real_claims(conn), get_panel_outlets(conn, args.panel_csv)
-    result = run_split(claims, panel, args.seed)
+    if args.n_splits > 1:
+        result = run_split_seeds(claims, panel, list(range(args.seed, args.seed + args.n_splits)))
+    else:
+        result = run_split(claims, panel, args.seed)
     names = dict(conn.execute("SELECT id, name FROM outlet"))
     result = {
         "note": args.note,
@@ -242,7 +283,7 @@ def main() -> None:
     }
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(result, indent=2) + "\n")
-    print(json.dumps(result["summary"], indent=2))
+    print(json.dumps(result.get("aggregate") or result["summary"], indent=2))
     print(f"wrote {out_path}")
 
 

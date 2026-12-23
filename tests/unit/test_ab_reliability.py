@@ -14,11 +14,15 @@ ROOT = pathlib.Path(__file__).parents[2]
 
 
 def _load():
-    spec = importlib.util.spec_from_file_location(
-        "ab_test_reliability_pyramid", ROOT / "scripts" / "ab_test_reliability_pyramid.py"
-    )
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    sys.path.insert(0, str(ROOT / "scripts"))  # the script imports its sibling, as when run
+    try:
+        spec = importlib.util.spec_from_file_location(
+            "ab_test_reliability_pyramid", ROOT / "scripts" / "ab_test_reliability_pyramid.py"
+        )
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+    finally:
+        sys.path.pop(0)
     return module
 
 
@@ -120,6 +124,21 @@ def test_planted_reliability_difference_is_detected():
     summary = result["summary"]
     assert summary["train_state_majority_agreement"] > 0.8  # classes are not switched
     assert summary["reliability_mae_vs_anchor"] < summary["naive_mae_vs_anchor"]
+    interval = ab.analyze_contested(result["per_event"])["percentile_interval"]
+    assert interval[0] > 0
+
+
+def test_split_seed_shares_add_up():
+    result = ab.run_split_seeds(_simulated_events(80), PANEL, [1, 2, 3], restarts=1)
+    aggregate = result["aggregate"]
+    assert [s["split_seed"] for s in result["splits"]] == [1, 2, 3]
+    assert (
+        aggregate["n_interval_above_zero"]
+        + aggregate["n_interval_below_zero"]
+        + aggregate["n_interval_straddling_zero"]
+        == 3
+    )
+    assert aggregate["mean_seeds_per_contested_event"] >= 1
 
 
 def _database(path, events):
