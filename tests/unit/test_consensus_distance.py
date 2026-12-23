@@ -13,7 +13,9 @@ from stapled.analyze.consensus_distance import (
     build_event_vectors,
     compute_distances,
     consensus_lean_axis,
+    headline_text,
     syndication_votes,
+    token_impacts,
     validate_planted,
     validate_split_half,
     weekly_series,
@@ -705,3 +707,31 @@ def test_lean_axis_orientation_and_mirror(tmp_path):
         conn.close()
     assert 0.0 < positions[0] < 0.45
     assert positions[1] == pytest.approx(1.0 - positions[0], abs=1e-3)
+
+
+def test_escaped_and_plain_copies_of_a_headline_are_the_same_headline(tmp_path):
+    """Feeds that HTML-escape their titles carry the same words as feeds that do
+    not: one wire vote, zero distance between them, no entity digits as words."""
+    conn = connect(str(tmp_path / "entities.db"))
+    _add_story(conn, 1, [
+        ("nytimes.com", "Trump’s <i>Time</i> cover isn’t real"),
+        ("breitbart.com", "Trump&#8217;s &lt;i&gt;Time&lt;/i&gt; cover isn&#8217;t real"),
+        ("apnews.com", "Magazine cover on club wall is fake"),
+    ])
+    data = compute_distances(conn, min_outlets=1)
+    rows = {r["outlet"]: r for r in data["articles"]}
+    assert rows["breitbart.com"]["title"] == "Trump’s Time cover isn’t real"
+    assert rows["breitbart.com"]["distance"] == pytest.approx(rows["nytimes.com"]["distance"])
+
+    words = {t["token"] for headline in token_impacts([r["title"] for r in data["articles"]]) for t in headline}
+    assert not words & {"8217", "lt", "gt", "i"}
+
+    # The only left and the only right headline are the same sentence, so there
+    # is no left-right wording axis to place this story on.
+    assert consensus_lean_axis(conn, min_outlets=1)["n_events_scored"] == 0
+    conn.close()
+
+
+def test_headline_text_keeps_literal_angle_brackets():
+    assert headline_text("Odds: 3 < 5 &amp; rising") == "Odds: 3 < 5 & rising"
+    assert headline_text(None) == ""

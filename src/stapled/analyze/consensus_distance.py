@@ -1,5 +1,6 @@
 """Consensus distance analysis for event headline variance across outlets."""
 
+import html
 import re
 import sqlite3
 from collections import Counter, defaultdict
@@ -15,6 +16,13 @@ def normalize_headline(title: str | None) -> str:
     """Key under which two headlines count as the same wire copy: lowercased,
     with every whitespace run collapsed to one space."""
     return re.sub(r"\s+", " ", (title or "").strip().lower())
+
+
+def headline_text(title: str | None) -> str:
+    """The headline as a reader sees it. Some feeds deliver it HTML-escaped
+    ("Trump&#8217;s", "&lt;i&gt;Time&lt;/i&gt;"); left alone, the entity digits
+    become words ("8217") that only those outlets appear to use."""
+    return re.sub(r"</?[a-zA-Z][^<>]*>", "", html.unescape(title or ""))
 
 
 def build_event_vectors(titles: list[str]) -> tuple[dict, csr_matrix]:
@@ -120,7 +128,7 @@ def _event_members(conn: sqlite3.Connection, event_id: int) -> tuple[list, list,
         """,
         (event_id,),
     ).fetchall()
-    return [m[0] for m in members], [m[1] for m in members], [m[2] or "" for m in members]
+    return [m[0] for m in members], [m[1] for m in members], [headline_text(m[2]) for m in members]
 
 
 def compute_distances(
