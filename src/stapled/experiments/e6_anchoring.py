@@ -7,7 +7,6 @@ inverted regime (E3 measured AUC=0.0).
 """
 
 import os
-import shutil
 import tempfile
 from pathlib import Path
 
@@ -18,6 +17,7 @@ matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 
 from stapled.db import connect
+from stapled.experiments.runner import copy_db
 from stapled.infer.online_em import OnlineEM
 
 
@@ -51,7 +51,7 @@ def run(config: dict, seed: int, out_dir: str) -> dict:
         temp_db_path = tmp.name
 
     try:
-        shutil.copy(db_path, temp_db_path)
+        copy_db(db_path, temp_db_path)
         conn = connect(temp_db_path)
 
         # Get outlet IDs and outlet metadata (name, is_synthetic)
@@ -110,7 +110,7 @@ def run(config: dict, seed: int, out_dir: str) -> dict:
                 with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as tmp2:
                     budget_db_path = tmp2.name
                 try:
-                    shutil.copy(db_path, budget_db_path)
+                    copy_db(db_path, budget_db_path)
                     budget_conn = connect(budget_db_path)
 
                     budget_conn.execute("DELETE FROM em_suffstats")

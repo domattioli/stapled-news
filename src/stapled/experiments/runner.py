@@ -2,9 +2,21 @@
 
 import hashlib
 import json
+import shutil
 import subprocess
 from datetime import UTC, datetime
 from pathlib import Path
+
+
+def copy_db(src: str, dst: str) -> None:
+    """Copy a SQLite file together with its write-ahead log.
+
+    Commits that are not checkpointed yet exist only in "<src>-wal". Copying the main
+    file alone drops them without an error.
+    """
+    shutil.copy(src, dst)
+    if Path(f"{src}-wal").exists():
+        shutil.copy(f"{src}-wal", f"{dst}-wal")
 
 
 def run_experiment(

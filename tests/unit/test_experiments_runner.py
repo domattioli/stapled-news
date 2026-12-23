@@ -1,10 +1,12 @@
 """Unit tests for experiments package."""
 
 import hashlib
+import importlib
 import json
 
 import pytest
 
+from stapled.db import connect
 from stapled.experiments import e1_recovery
 from stapled.experiments.runner import run_experiment
 
@@ -201,3 +203,29 @@ articles_per_event_per_outlet: 1
     online_em_dedup_mean = metrics["mean_rho"]["online_em_dedup"]
     assert isinstance(online_em_dedup_mean, float)
     assert -1 <= online_em_dedup_mean <= 1
+
+
+@pytest.mark.parametrize("module", ["e3_isot", "e3b_fnn", "e4_external", "e5_omission", "e6_anchoring"])
+def test_experiments_read_commits_that_are_still_in_the_wal(tmp_path, monkeypatch, module):
+    """A writer holds the database open: its commits live in "<db>-wal", not in the main file."""
+    experiment = importlib.import_module(f"stapled.experiments.{module}")
+    db_path = str(tmp_path / "live.db")
+    writer = connect(db_path)
+    writer.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    writer.executemany("INSERT INTO outlet (name, is_synthetic) VALUES (?, 0)", [(f"o{i}",) for i in range(50)])
+    writer.commit()
+
+    class Stop(Exception):
+        pass
+
+    def count_outlets(path):
+        copy = connect(path)
+        n = copy.execute("SELECT COUNT(*) FROM outlet").fetchone()[0]
+        copy.close()
+        raise Stop(n)
+
+    monkeypatch.setattr(experiment, "connect", count_outlets)
+    with pytest.raises(Stop) as seen:
+        experiment.run({"db_path": db_path}, seed=1, out_dir=str(tmp_path / "out"))
+    writer.close()
+    assert seen.value.args == (50,)
