@@ -141,3 +141,15 @@ def test_infer_refuses_event_ids(db):
     assert conn.execute("SELECT COUNT(*) FROM inference_run").fetchone()[0] == 1
     # The same command without the option works.
     assert _run("infer", "--real", "--db", db)[0] == 0
+
+
+def test_train_stream_rejects_unknown_kind(db, stream):
+    """An unknown kind used to skip every row, and the cursor moved past them for good."""
+    stream([{"title": "Budget story", "text": BODY, "subject": "politics"}])
+
+    exit_code, output = _run("train-stream", "--source", "s", "--kind", "True", "--db", db)
+
+    assert exit_code == 1
+    assert "--kind" in output["errors"][0]
+    assert _run("train-stream", "--source", "s", "--kind", "true", "--db", db)[0] == 0
+    assert connect(db).execute("SELECT COUNT(*) FROM article").fetchone()[0] == 1

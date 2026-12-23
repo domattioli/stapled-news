@@ -760,6 +760,9 @@ def train_stream(
     """Train online EM on streaming remote CSV."""
     out = CLIOutput(json_mode=json_output)
     try:
+        if kind not in ("true", "fake"):
+            raise ValueError(f"--kind must be 'true' or 'fake', got '{kind}'")
+
         conn = connect(db)
 
         # Reset cursor if requested
@@ -812,15 +815,13 @@ def train_stream(
                     )
                     # Strip Reuters dateline from body
                     body_text = _strip_reuters_dateline(body_text)
-                elif kind == "fake":
+                else:
                     # Fake news: derive outlet name from subject
                     subject = row.get("subject", "news")
                     outlet_name = _normalize_subject(subject)
                     outlet_id = _get_or_create_outlet(
                         conn, outlet_name, feed_url=None, is_synthetic=0
                     )
-                else:
-                    continue
 
                 # For ISOT, use title as URL if no explicit URL
                 url = row.get("url", f"http://example.com/{outlet_id}/{title[:50].replace(' ', '_')}")
