@@ -371,8 +371,8 @@ def dedup_new_articles(conn: sqlite3.Connection, article_ids: list[int]) -> None
 
     Sets dedup_cluster_id by the same rule as dedup_articles, so streaming a
     corpus in batches gives the clusters one batch run would give. Articles that
-    were loaded without streaming are added to simhash_bucket first. Passing an
-    article again changes nothing.
+    were loaded without streaming are added to simhash_bucket and clustered too.
+    Passing an article again changes nothing.
 
     Args:
         conn: Database connection
@@ -386,8 +386,8 @@ def dedup_new_articles(conn: sqlite3.Connection, article_ids: list[int]) -> None
     unbucketed = conn.execute(
         """SELECT id, body FROM article
            WHERE id NOT IN (SELECT article_id FROM simhash_bucket WHERE band = 0)"""
-    )
-    for article_id, body in unbucketed.fetchall():
+    ).fetchall()
+    for article_id, body in unbucketed:
         h = _simhash(body)
         conn.executemany(
             """INSERT OR IGNORE INTO simhash_bucket (band, bucketkey, article_id)
@@ -407,8 +407,10 @@ def dedup_new_articles(conn: sqlite3.Connection, article_ids: list[int]) -> None
             hashes[article_id] = _simhash(body)
             cluster_of[article_id] = cluster_id
 
+    # Articles loaded without streaming have not been compared with each other yet.
+    # Left out, two copies among them could end up in different clusters for good.
     pairs = []
-    for article_id in article_ids:
+    for article_id in sorted({*article_ids, *(row[0] for row in unbucketed)}):
         load(article_id)
         for band in range(4):
             candidates = conn.execute(

@@ -125,6 +125,16 @@ def test_streamed_copy_joins_story_loaded_without_streaming(conn):
     assert _partition(conn) == {frozenset(loaded[:2] + copy)}
 
 
+def test_stories_loaded_without_streaming_are_compared_with_each_other(conn, monkeypatch):
+    """a and d are copies, each streamed article copies one of them: one cluster, not two."""
+    hashes = {"a": 0, "d": 0b111111, "b": 1 << 63, "c": 0b111111 | 1 << 62}
+    monkeypatch.setattr(dedup, "_simhash", hashes.__getitem__)
+    loaded = _add(conn, "a", "d")
+    streamed = _add(conn, "b", "c")
+    dedup_new_articles(conn, streamed)
+    assert _partition(conn) == {frozenset(loaded + streamed)}
+
+
 def test_passing_a_clustered_article_again_keeps_its_cluster_whole(conn):
     """train_stream passes the ids of articles it has already stored."""
     old = _add(conn, STORY, STORY)
