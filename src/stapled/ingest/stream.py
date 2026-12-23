@@ -101,12 +101,14 @@ def iter_remote_lines(
             buffer = ""
             batch_rows = []
             batch_byte_count = 0
-            consumed_bytes = 0  # Track exact UTF-8 bytes consumed from all complete records
+            consumed_bytes = 0  # Track exact file bytes consumed from all complete records
             malformed_count = 0
             total_records = 0
 
             for chunk in iter(lambda: response.read(8192), b""):
-                buffer += chunk.decode("utf-8", errors="replace")
+                # Latin-1 maps each byte to one character: a chunk may end inside
+                # a UTF-8 character, and len() keeps counting bytes of the file.
+                buffer += chunk.decode("latin-1")
 
                 # Split records: quoted (RFC 4180) or plain newline split
                 if quoting:
@@ -116,8 +118,9 @@ def iter_remote_lines(
                 buffer = records[-1]  # Last element is incomplete record
                 complete_records = records[:-1]
 
-                for record_text in complete_records:
-                    record_bytes = len(record_text.encode("utf-8")) + 1  # +1 for newline
+                for raw_record in complete_records:
+                    record_bytes = len(raw_record) + 1  # +1 for newline
+                    record_text = _decode_record(raw_record)
 
                     # At offset==0, first record is header (only if fieldnames not provided)
                     if byte_offset == 0 and consumed_bytes == 0 and fieldnames is None:
@@ -164,7 +167,8 @@ def iter_remote_lines(
 
             # Handle final incomplete record (file without trailing newline)
             if buffer:
-                consumed_bytes += len(buffer.encode("utf-8"))
+                consumed_bytes += len(buffer)
+                buffer = _decode_record(buffer)
             if buffer.strip() and headers is not None:
                 try:
                     if quoting:
@@ -220,6 +224,11 @@ def iter_remote_lines(
             conn.commit()
         else:
             raise
+
+
+def _decode_record(raw: str) -> str:
+    """Decode a complete record that is held as one character per byte."""
+    return raw.encode("latin-1").decode("utf-8", errors="replace")
 
 
 def _split_quoted_records(text: str) -> list[str]:
