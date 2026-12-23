@@ -803,3 +803,25 @@ def test_e7_bundle_names_the_corpus_it_was_built_from(tmp_path):
     assert corpus["repo"].startswith("domattioli/stapled-news")
     assert (corpus["n_events"], corpus["n_articles"]) == (2, 6)
     assert (corpus["since"], corpus["until"]) == ("2026-06-10", "2026-06-11")
+
+
+def test_e7_reads_commits_that_are_still_in_the_write_ahead_log(tmp_path):
+    """A loader that still holds its connection open has not checkpointed yet."""
+    db_path = tmp_path / "open.db"
+    conn = connect(str(db_path))
+    conn.execute("PRAGMA wal_autocheckpoint = 0")
+    _add_story(conn, 1, [("nytimes.com", LEFT_WORDS), ("apnews.com", LEFT_WORDS + " today"), ("foxnews.com", RIGHT_WORDS)])
+    _add_story(conn, 2, [("nytimes.com", "Court upholds voting law"), ("apnews.com", "Voting law upheld"), ("foxnews.com", "Court backs law")])
+    assert (tmp_path / "open.db-wal").stat().st_size > 0
+
+    result = e7_consensus.run({"db_path": str(db_path), "quick": True}, seed=1, out_dir=str(tmp_path / "out"))
+    conn.close()
+
+    assert (result["metrics"]["n_events"], result["metrics"]["n_articles"]) == (2, 6)
+
+
+def test_e7_reports_a_missing_database_and_does_not_create_it(tmp_path):
+    missing = tmp_path / "missing.db"
+    with pytest.raises(FileNotFoundError):
+        e7_consensus.run({"db_path": str(missing)}, seed=1, out_dir=str(tmp_path / "out"))
+    assert not missing.exists()

@@ -2,7 +2,7 @@
 
 import json
 import os
-import shutil
+import sqlite3
 import tempfile
 from collections import Counter
 from datetime import UTC, datetime
@@ -35,6 +35,19 @@ from stapled.db import connect
 from stapled.infer.online_em import OnlineEM
 
 
+def _copy_db(src: str, dst: str) -> None:
+    """Copy a database as its readers see it. Databases here run in WAL mode, so
+    recent commits can live in "<src>-wal" only; copying the main file loses them."""
+    if not os.path.exists(src):
+        raise FileNotFoundError(src)
+    source, target = sqlite3.connect(src), sqlite3.connect(dst)
+    try:
+        source.backup(target)
+    finally:
+        source.close()
+        target.close()
+
+
 def run(config: dict, seed: int, out_dir: str) -> dict:
     """
     Run E7 consensus distance experiment.
@@ -62,7 +75,7 @@ def run(config: dict, seed: int, out_dir: str) -> dict:
         temp_db_path = tmp.name
 
     try:
-        shutil.copy(db_path, temp_db_path)
+        _copy_db(db_path, temp_db_path)
         conn = connect(temp_db_path)
 
         # Clean suffstats/state to start fresh
