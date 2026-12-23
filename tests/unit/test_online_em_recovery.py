@@ -231,3 +231,60 @@ def test_resume_from_the_database_equals_an_uninterrupted_run():
         conn.close()
     assert runs[0] == runs[1]
     assert runs[0][-1] == 25
+
+
+def test_sensitivity_and_specificity_are_not_confused():
+    """
+    Five outlets report nearly every true event but also many false ones, five are the
+    other way round. Bias is sens - spec.
+    """
+    sens = np.array([0.95] * 5 + [0.6] * 5)
+    spec = sens[::-1]
+    estimates = {"sens": [], "spec": [], "bias": []}
+    for seed in range(10):
+        conn, outlet_ids, event_ids, _ = _planted_stream(seed, sens, spec, coverage=0.8)
+        em = OnlineEM(outlet_ids, conn=conn)
+        _train(em, event_ids, batch_size=20)
+        params = em.params()
+        for name, values in estimates.items():
+            values.append([params[o][name] for o in outlet_ids])
+        conn.close()
+    mean = {name: np.mean(values, axis=0) for name, values in estimates.items()}
+    assert mean["sens"] == pytest.approx(sens, abs=0.07)
+    assert mean["spec"] == pytest.approx(spec, abs=0.07)
+    assert mean["bias"] == pytest.approx(sens - spec, abs=0.12)
+
+
+def test_late_batches_move_the_estimate_less_than_early_ones():
+    """The step size must shrink, or the estimate keeps following the last batch."""
+    accuracy_param = np.full(6, 0.8)
+    early, late = [], []
+    for seed in range(5):
+        conn, outlet_ids, event_ids, _ = _planted_stream(seed, accuracy_param, accuracy_param)
+        em = OnlineEM(outlet_ids, conn=conn)
+        path = []
+        for t in range(50):
+            em.accumulate(em.e_step_batch(event_ids[8 * t : 8 * t + 8])["batch_stats"], t)
+            path.append([em.params()[o]["reliability"] for o in outlet_ids])
+        moves = np.abs(np.diff(path, axis=0)).mean(axis=1)
+        early.append(moves[1:11].mean())
+        late.append(moves[-10:].mean())
+        assert np.isfinite(path).all() and np.min(path) >= 0 and np.max(path) <= 1
+        conn.close()
+    assert np.mean(late) < np.mean(early) / 2
+
+
+@pytest.mark.parametrize("true_state", [0, 1])
+def test_anchor_overrules_claims_loaded_from_the_database(true_state):
+    conn = connect(":memory:")
+    outlet_ids = _add_outlets(conn, 5)
+    event_id = _add_event(conn, outlet_ids, [1 - true_state] * 5)
+    conn.execute("INSERT INTO anchor (event_id, true_state) VALUES (?, ?)", (event_id, true_state))
+    conn.commit()
+    em = OnlineEM(outlet_ids, conn=conn)
+    result = em.e_step_batch([event_id])
+    assert result["posteriors"][event_id][true_state] == pytest.approx(0.99)
+    # Every claim is counted as an error of its outlet
+    error = "exp_fn" if true_state else "exp_fp"
+    for o in outlet_ids:
+        assert result["batch_stats"][o][error] == pytest.approx(0.99)
