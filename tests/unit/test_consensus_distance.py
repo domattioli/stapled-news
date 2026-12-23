@@ -2,6 +2,7 @@
 
 import json
 import sqlite3
+import tracemalloc
 
 import numpy as np
 import pytest
@@ -685,6 +686,25 @@ def test_split_half_does_not_pass_on_a_handful_of_outlets():
         stable = {f"o{i}": 0.1 + 0.05 * i for i in range(n)}
         result = validate_split_half(_split_half_rows(stable), seed=1)
         assert result == {"rho": pytest.approx(1.0), "n_outlets": n, "gate_pass": passes}
+
+
+def test_planted_gate_memory_does_not_grow_with_the_vocabulary():
+    """One story can hold most of the corpus. Its headlines were expanded to a
+    dense headline-by-vocabulary matrix: 3.4 GB on the published corpus."""
+    rng = np.random.default_rng(0)
+    words = ["".join(w) for w in rng.choice(list("abcdefghijklmnopqrstuvwxyz"), size=(3000, 6))]
+    titles = [" ".join(rng.choice(words, 6)) for _ in range(3000)]
+    data = {
+        "articles": [{"event_id": 1 if i < 2990 else 2, "title": t, "distance": 0.8} for i, t in enumerate(titles)],
+        "events": [{"event_id": 1, "consensus_headline": titles[0]}, {"event_id": 2, "consensus_headline": titles[-1]}],
+    }
+    tracemalloc.start()
+    try:
+        validate_planted(data)
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert peak < 60e6, f"peak {peak / 1e6:.0f} MB; a dense matrix needs about {2990 * 8000 * 8 / 1e6:.0f} MB"
 
 
 LEFT_WORDS = "Senate approves sweeping climate spending package"

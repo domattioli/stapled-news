@@ -437,13 +437,15 @@ def validate_planted(data_dict: dict) -> dict:
     - "noise": the consensus headline of a DIFFERENT event (derangement shift;
       expected distance well above the copier)
 
-    Gate: copier_mean < 0.1 AND noise_mean > copier_mean + 0.3.
+    Gate: the copier sits inside the real articles' distance distribution and the
+    noise outside it (copier_mean < corpus_mean < noise_mean), with
+    noise_mean > copier_mean + 0.3.
 
     Args:
         data_dict: Output dict from compute_distances (articles carry title+event_id)
 
     Returns:
-        {copier_mean, noise_mean, gate_pass}
+        {copier_mean, noise_mean, corpus_mean, gate_pass}
     """
     articles = data_dict["articles"]
     events = data_dict["events"]
@@ -462,7 +464,7 @@ def validate_planted(data_dict: dict) -> dict:
     member_titles = [r["title"] for r in articles]
     all_titles = member_titles + [consensus_map[e] for e in event_ids]
     _, vectors = build_event_vectors(all_titles)
-    title_vec = {t: vectors[i] for i, t in enumerate(all_titles)}
+    title_row = {t: i for i, t in enumerate(all_titles)}
 
     # Derangement: noise headline for event i = consensus of event i+1 (cyclic).
     noise_map = {
@@ -476,20 +478,21 @@ def validate_planted(data_dict: dict) -> dict:
         members = event_articles.get(event_id, [])
         if not members:
             continue
-        # Real centroid from actual member titles (uniform weights).
-        mat = np.vstack([
-            np.asarray(title_vec[m["title"]].todense()).flatten() for m in members
-        ])
-        centroid = mat.mean(axis=0)
+        # Real centroid from actual member titles (uniform weights). Kept sparse:
+        # one event can hold tens of thousands of headlines.
+        rows = [title_row[m["title"]] for m in members]
+        centroid = np.asarray(vectors[rows].mean(axis=0)).ravel()
         norm = np.linalg.norm(centroid)
         if norm == 0:
             continue
         centroid = centroid / norm
 
-        copier_vec = np.asarray(title_vec[consensus_map[event_id]].todense()).flatten()
-        noise_vec = np.asarray(title_vec[noise_map[event_id]].todense()).flatten()
-        copier_distances.append(1.0 - float(np.dot(copier_vec, centroid)))
-        noise_distances.append(1.0 - float(np.dot(noise_vec, centroid)))
+        copier, noise = (
+            vectors[title_row[headline]].dot(centroid).item()
+            for headline in (consensus_map[event_id], noise_map[event_id])
+        )
+        copier_distances.append(1.0 - copier)
+        noise_distances.append(1.0 - noise)
 
     if not copier_distances:
         return {"copier_mean": 0.0, "noise_mean": 0.0, "gate_pass": False}
