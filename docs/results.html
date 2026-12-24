@@ -334,7 +334,7 @@
         <div class="article-header">
             <div class="article-kicker">Results</div>
             <h1 class="article-title">Six Experiments: Recovery Under Synthetic Truth, Syndication Inversion, Majority Capture, Omission Auditing, and Sparse Anchoring</h1>
-            <p class="article-dek">Online EM recovers planted parameters at ρ = 0.88. Wire duplication inverts recovery to ρ = −0.87; dedup voting repairs it fully. Unreliable majorities are unrepairable: Reuters ranks last on ISOT. FakeNewsNet inverts in the wild (ρ = −0.16). Consensus-agreement is null against factuality (ρ = −0.10, CI [−0.24, 0.05]). Omission patterns separate by editorial beat with zero labels. Sparse anchoring does not repair echo dominance.</p>
+            <p class="article-dek">Online EM recovers planted parameters at ρ = 0.88. Wire duplication inverts recovery to ρ = −0.87; dedup voting repairs it for exact copies, not for lightly perturbed ones. Unreliable majorities are unrepairable: Reuters ranks last on ISOT. On FakeNewsNet the inversion is weak and not significant (ρ = −0.12). Consensus-agreement does not track factuality (ρ = −0.09, CI [−0.23, 0.05]). Omission patterns separate by editorial beat with zero labels. Sparse anchoring does not repair echo dominance.</p>
         </div>
 
         <!-- E1 -->
@@ -353,10 +353,10 @@
         <!-- E2 -->
         <div class="experiment-section">
             <div class="experiment-kicker">E2 Syndication</div>
-            <h2 class="experiment-title">Syndication Duplication Inverts Recovery to ρ = −0.87; Dedup Voting Fully Repairs It</h2>
+            <h2 class="experiment-title">Syndication Duplication Inverts Recovery to ρ = −0.87; Dedup Voting Repairs It for Exact Copies</h2>
             <div class="experiment-text">
                 <p>Duplicate one unreliable wire story at multiplicity m ∈ {1, 2, 5, 10, 20}, re-attribute the copies to different outlets, and un-deduplicated recovery collapses: ρ = 0.82 (m=1) → 0.73 (m=2) → 0.31 (m=10) → <strong>−0.87 (m=20)</strong>. At m=20 the model ranks outlets backwards: repetition reads as consensus, so the echoed unreliable account becomes the reference.</p>
-                <p>With fractional dedup voting on (each cluster counts as one vote regardless of size), recovery stays flat across the sweep: ρ = 0.78–0.84. Syndication is one mechanism of majority-capture, and the data alone contain enough signal to fix it.</p>
+                <p>With fractional dedup voting on (each cluster counts as one vote regardless of size), recovery from exact copies stays flat across the sweep: ρ = 0.78–0.84. Lightly perturbed copies are not repaired: recovery still falls to 0.51 (m=10) and <strong>−0.69 (m=20)</strong>. Syndication is one mechanism of majority-capture, and the data alone can fix it only as far as the copies are recognized as copies.</p>
             </div>
             <div class="plotly-container">
                 <div id="e2Chart"></div>
@@ -371,7 +371,7 @@
             <div class="experiment-kicker">E3 ISOT</div>
             <h2 class="experiment-title">ISOT Majority-Capture: Reuters Ranks 7/7 Despite Being the Only Truthful Source</h2>
             <div class="experiment-text">
-                <p>ISOT: 42,681 articles. Reuters publishes ~6,000; six synthetic sources publish ~37,000. Outnumbered 6:1, Reuters ranks last by estimated consensus-agreement (AUC = 0.0). The model adopts the fabricated majority as consensus and treats Reuters as the outlier. Dedup voting deflates fake estimates (mean 0.83 → 0.67) but cannot reorder ranks; the data carry no signal to do so. This failure mode needs an external anchor (held-out labels, human judgment), not more data.</p>
+                <p>ISOT: 42,681 articles. Reuters publishes ~6,000; six synthetic sources publish ~37,000. Outnumbered 6:1, Reuters ranks last by estimated consensus-agreement (AUC = 0.0). The model adopts the fabricated majority as consensus and treats Reuters as the outlier. Dedup voting deflates fake estimates (mean 0.78 → 0.66) but cannot reorder ranks; the data carry no signal to do so. This failure mode needs an external anchor (held-out labels, human judgment), not more data.</p>
             </div>
             <div class="figure-card">
                 <img src="assets/e3_isot.png" alt="ISOT corpus: real outlet ranked last by estimated reliability" class="figure-image">
@@ -382,9 +382,9 @@
         <!-- E3b -->
         <div class="experiment-section">
             <div class="experiment-kicker">E3b FakeNewsNet</div>
-            <h2 class="experiment-title">In-the-Wild Inversion: Consensus-Agreement Rises With Fabrication Share (ρ = −0.16, p = 0.003)</h2>
+            <h2 class="experiment-title">In the Wild, the Inversion Is Weak and Not Significant (ρ = −0.12, p > 0.05 in All 10 Runs)</h2>
             <div class="experiment-text">
-                <p>FakeNewsNet: 21,575 articles, 341 outlets after alignment filtering. Against held-out Gossip Cop and PolitiFact labels, outlets carrying more fabricated articles rank higher on consensus-agreement (Spearman ρ = −0.16, p = 0.003, AUC = 0.09). Fabricated celebrity stories are heavily syndicated; low-quality sources co-cover the same tabloid material, so consensus-agreement measures co-coverage intensity, not truthfulness. E3's designed inversion, replicated in organic data.</p>
+                <p>FakeNewsNet: 21,575 articles, 192 outlets with at least 5 articles and 3 claims in multi-outlet events, mean of 10 runs. Against held-out Gossip Cop and PolitiFact labels, outlets carrying more fabricated articles rank slightly higher on consensus-agreement, but not significantly (Spearman ρ = −0.12, p between 0.09 and 0.13). The two groups barely separate: AUC = 0.45, where 0.5 is chance. Most outlets share the same value, 0.5. The sign agrees with E3's designed inversion, but this corpus does not establish one.</p>
             </div>
             <div class="plotly-container">
                 <div id="e3bChart"></div>
@@ -397,15 +397,15 @@
         <!-- E4 -->
         <div class="experiment-section">
             <div class="experiment-kicker">E4 Factuality Null</div>
-            <h2 class="experiment-title">Consensus-Agreement Is Null Against MBFC Factuality: ρ = −0.10 (UCI, n=176 outlets)</h2>
+            <h2 class="experiment-title">Consensus-Agreement Does Not Track MBFC Factuality: ρ = −0.09 (UCI, n=207 outlets)</h2>
             <div class="experiment-text">
-                <p>FakeNewsNet (MBFC labels on 34 outlets): ρ = −0.11, CI [−0.46, 0.24]. UCI (422,703 headlines, 176 MBFC-rated outlets at the 10-article participation floor, 7,202 multi-outlet events): factuality ρ = −0.10, CI [−0.24, 0.05]; ideological lean ρ = 0.02, CI [−0.12, 0.17]. The null is precise and replicates. MBFC-rated low and high outlets sit interleaved at the top of the ranking. Only ~3% of UCI headlines carry explicit negation, and negation carries no factuality signal. E3b (syndication-driven inversion) and E4 (factuality null) together show consensus-agreement is unidentifiable from coverage alone: it measures co-coverage intensity and popularity clustering, not truth.</p>
+                <p>Means of 10 runs. FakeNewsNet (MBFC labels on 22 outlets): ρ = −0.04, CI [−0.47, 0.37]. UCI (422,703 headlines, 207 MBFC-rated outlets with at least 5 articles and 3 claims, 7,202 multi-outlet events): factuality ρ = −0.09, CI [−0.23, 0.05]; ideological lean ρ = 0.00, CI [−0.14, 0.13]. The factuality interval excludes zero in 2 of the 10 UCI runs, so a weak negative relation is possible. MBFC-rated low and high outlets sit interleaved at the top of the ranking. Only ~3% of UCI headlines carry explicit negation, and negation carries no factuality signal. E3b and E4 together show consensus-agreement is unidentifiable from coverage alone: it measures co-coverage intensity and popularity clustering, not truth.</p>
             </div>
             <div class="plotly-container">
                 <div id="e4-uci-scatter"></div>
             </div>
             <div class="figure-footnote">
-                Interactive scatter: x-axis = MBFC factual rating (low = red, mixed = yellow, high = blue), y-axis = estimated consensus-agreement. Marker size ∝ log(articles); 176 MBFC-rated outlets. Spearman ρ = −0.10, CI [−0.24, 0.05]. <a href="assets/e4_external.png">See FakeNewsNet n=34 version</a>.
+                Interactive scatter: x-axis = MBFC factual rating (low = red, mixed = yellow, high = blue), y-axis = estimated consensus-agreement. Marker size ∝ log(articles); 207 MBFC-rated outlets, one run (seed 42). <a href="assets/e4_external.png">See FakeNewsNet n=22 version</a>.
             </div>
         </div>
 
@@ -428,9 +428,9 @@
         <!-- E6 -->
         <div class="experiment-section">
             <div class="experiment-kicker">E6 Anchor Cost</div>
-            <h2 class="experiment-title">Sparse Anchoring Does Not Repair an Echo-Dominated Majority</h2>
+            <h2 class="experiment-title">Anchoring Hardly Repairs an Echo-Dominated Majority</h2>
             <div class="experiment-text">
-                <p>Posterior-clamping anchors on externally verified ISOT events, averaged over 10 independent anchor draws per budget (single draws are noisy: which events are anchored matters as much as how many). Mean separation is flat at AUC 0.0 through k=100 (3.4% of 2,941 events), rises to 0.15 at k=400, 0.22 at k=800, 0.67 at k=1,200 (41%), and plateaus at 0.73 by k=2,500 (85%). The real outlet climbs from rank 7 of 7 to rank 2, never to first; full separation (AUC 1.0) is reached at no budget tested. "Add a few fact-checks" fails when the unreliable bloc dominates: anchors fix only the events they touch, and the 6:1 echo majority keeps capturing every unanchored one. Near-complete anchoring only partly repairs the inversion.</p>
+                <p>Posterior-clamping anchors on externally verified ISOT events, averaged over 10 independent anchor draws per budget (single draws are noisy: which events are anchored matters as much as how many). Mean separation is flat at AUC 0.0 through k=800 (27% of 2,925 events), then rises to 0.03 at k=1,200 (41%), 0.08 at k=1,600 and 0.12 at k=2,000 (68%), and stays there at k=2,500 (85%). The real outlet climbs from rank 7 of 7 to a mean rank of 6.3 at k=2,000 and k=2,500; it ranks first in none of the draws, and its best single rank is 4. "Add a few fact-checks" fails when the unreliable bloc dominates: anchors fix only the events they touch, and the 6:1 echo majority keeps capturing every unanchored one. Near-complete anchoring barely moves the ranking.</p>
             </div>
             <div class="plotly-container">
                 <div id="e6-curve"></div>
@@ -444,8 +444,8 @@
         <div class="closing-section">
             <h2 class="closing-title">What This Adds Up To</h2>
             <p class="closing-point"><strong>The estimator is sound.</strong> On synthetic data, online EM recovers planted parameters at ρ = 0.88, matching batch Dawid-Skene and beating majority voting. The machinery works when its assumptions hold.</p>
-            <p class="closing-point"><strong>Consensus is not truth.</strong> Fitted consensus-agreement measures co-coverage intensity by construction. Syndication inverts recovery to ρ = −0.87 (repairable via dedup voting). Unreliable majorities invert it irreparably (Reuters ranks last on ISOT). FakeNewsNet replicates the inversion in the wild (ρ = −0.16): fabricated stories cluster, so consensus masquerades as corroboration. The factuality null (ρ = −0.10, CI [−0.24, 0.05] on UCI) confirms the estimand mismatch.</p>
-            <p class="closing-point"><strong>Omission auditing is the honest use case.</strong> The model reports which outlets systematically omit claims the field corroborates, and which propagate outlier stories (E5). Label-free, and it separates outlets by editorial beat without supervision, which supervised outlet classifiers cannot do. Anchoring can break the majority-capture symmetry, at a cost that scales with echo dominance; sparse anchoring fails when the unreliable bloc dominates (E6).</p>
+            <p class="closing-point"><strong>Consensus is not truth.</strong> Fitted consensus-agreement measures co-coverage intensity by construction. Syndication inverts recovery to ρ = −0.87 (repairable via dedup voting when the copies are exact). Unreliable majorities invert it irreparably (Reuters ranks last on ISOT). On FakeNewsNet the inversion is weak and not significant (ρ = −0.12). On UCI, consensus-agreement does not track factuality (ρ = −0.09, CI [−0.23, 0.05]).</p>
+            <p class="closing-point"><strong>Omission auditing is the honest use case.</strong> The model reports which outlets systematically omit claims the field corroborates, and which propagate outlier stories (E5). Label-free, and it separates outlets by editorial beat without supervision, which supervised outlet classifiers cannot do. Anchoring hardly breaks the majority capture when the unreliable bloc dominates, even with 85% of the events anchored (E6).</p>
 
             <div class="callout-box">
                 <strong>STAPLE-News Consensus Principle.</strong> Outlet consensus-agreement is a structural property of coverage, not a verdict on factuality. It measures co-coverage intensity and popularity clustering; a high score can mean accuracy or synchronized misinformation. Use it to audit omission and map outlet ecosystem structure. Do not use it to rank truthfulness.
@@ -628,13 +628,13 @@
 
                     const e6Layout = {
                         title: 'E6: AUC Recovery vs. Anchor Budget',
-                        xaxis: {title: 'Anchored events (of 2,941)', zeroline: false},
+                        xaxis: {title: 'Anchored events (of 2,925)', zeroline: false},
                         yaxis: {title: 'AUC (real vs synthetic separation)', zeroline: false, range: [-0.05, 1.1]},
                         hovermode: 'closest',
                         plot_bgcolor: '#f0f0f0',
                         margin: {l: 60, r: 40, t: 40, b: 50},
                         showlegend: true,
-                        legend: {x: 0.6, y: 0.1}
+                        legend: {x: 0.6, y: 0.75}
                     };
 
                     Plotly.newPlot('e6-curve', [e6CurveTrace, e6ChanceLine, e6FullRecoveryLine], e6Layout, {responsive: true, displayModeBar: false});

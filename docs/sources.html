@@ -524,7 +524,7 @@
 
         <div class="section-kicker">Corpus No. 2</div>
         <h2 class="section-title">FakeNewsNet: 21,575 Articles Across 2,531 Real Outlets With Held-out Fact-Check Labels</h2>
-        <p class="intro">A natural corpus mixing real and low-credibility outlets. Gossip Cop and PolitiFact labels, held out from training, expose the in-the-wild inversion: outlets carrying more fabricated articles rank higher on consensus-agreement, because fabricated stories are heavily syndicated.</p>
+        <p class="intro">A natural corpus mixing real and low-credibility outlets. Gossip Cop and PolitiFact labels, held out from training, test for an inversion in the wild. Outlets carrying more fabricated articles rank slightly higher on consensus-agreement, but not significantly.</p>
 
         <div class="stats-strip" id="fnn-stats">
             <div class="stat-card">
@@ -557,13 +557,13 @@
 
         <div class="chart-card">
             <h2>FakeNewsNet Label Distribution (Held-out for Evaluation)</h2>
-            <p class="chart-caption">Gossip Cop (mostly fake/true) and PolitiFact (true/mixed/false) story-level labels. Never seen in training; used only to test whether consensus-agreement predicts factuality. It does not (ρ = −0.16).</p>
+            <p class="chart-caption">Gossip Cop (mostly fake/true) and PolitiFact (true/mixed/false) story-level labels. Never seen in training; used only to test whether consensus-agreement predicts factuality. It does not (mean ρ = −0.12 over 10 runs, not significant).</p>
             <div id="fnn-labels" class="plot-container"></div>
         </div>
 
         <div class="section-kicker">Corpus No. 3</div>
         <h2 class="section-title">UCI: 422,703 Headlines, 10,980 Outlets, 7,202 Multi-outlet Events</h2>
-        <p class="intro">Ground-truth story clusters (same story across outlets), March–August 2014, so claim alignment drops out of the error budget. 176 MBFC-rated outlets at a 10-article participation floor let us test whether consensus-agreement predicts external factuality judgments without labeling any facts. Parse rate 99.94% (422,703 of 422,937 rows). Result: null against MBFC factuality (ρ = −0.10, CI [−0.24, 0.05]) and orthogonal to ideological lean (ρ = 0.02, CI [−0.12, 0.17]).</p>
+        <p class="intro">Ground-truth story clusters (same story across outlets), March–August 2014, so claim alignment drops out of the error budget. 207 MBFC-rated outlets with at least 5 articles and 3 claims let us test whether consensus-agreement predicts external factuality judgments without labeling any facts. Parse rate 99.94% (422,703 of 422,937 rows). Result: no clear relation to MBFC factuality (mean ρ = −0.09, CI [−0.23, 0.05] over 10 runs) and none to ideological lean (ρ = 0.00, CI [−0.14, 0.13]).</p>
 
         <div class="stats-strip" id="uci-stats">
             <div class="stat-card">
