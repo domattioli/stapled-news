@@ -74,42 +74,55 @@
   },
   "e3b": {
    "metrics": {
-    "n_outlets_scored": 341,
-    "n_events_used": 318,
-    "spearman_rho": -0.1586816121530916,
-    "spearman_pval": 0.0033020686888971676,
-    "auc_mostly_fake": 0.439419795221843
+    "n_outlets_scored": 192,
+    "n_events_used": 310,
+    "spearman_rho": -0.11677223196560856,
+    "spearman_pval": 0.1073669455824672,
+    "auc_mostly_fake": 0.45181326387497495,
+    "min_obs": 3
    },
-   "git_sha": "23063403e111b071afbc5659185f085ced94a903",
-   "timestamp": "2026-06-12T00:50:48.373770+00:00"
+   "n_seeds": 10,
+   "source": "results/rerun_m1/e3b",
+   "git_sha": "8841393b3419b91f518771a08484292c4a807813",
+   "timestamp": "2026-11-07T07:38:58.410518+00:00"
   },
   "e4": {
    "metrics": {
-    "n_outlets_joined": 34,
-    "n_events_used": 318,
-    "spearman_fact": -0.1093171208471434,
-    "spearman_bias_abs": 0.2002727982561811,
-    "spearman_fact_ci_lower": -0.45763933267133494,
-    "spearman_fact_ci_upper": 0.24275204072616427,
-    "spearman_bias_abs_ci_lower": -0.08927187581846602,
-    "spearman_bias_abs_ci_upper": 0.4050270802418091
+    "n_outlets_joined": 22,
+    "n_events_used": 310,
+    "spearman_fact": -0.04340606021272307,
+    "spearman_bias_abs": 0.1361846551383923,
+    "spearman_fact_ci_lower": -0.4725478043342586,
+    "spearman_fact_ci_upper": 0.37123064404624223,
+    "spearman_bias_abs_ci_lower": -0.28759209682898024,
+    "spearman_bias_abs_ci_upper": 0.4674019773545843,
+    "min_obs": 3,
+    "n_claims": 6121,
+    "n_articles_total": 21575
    },
-   "git_sha": "23063403e111b071afbc5659185f085ced94a903",
-   "timestamp": "2026-06-12T00:50:51.177976+00:00"
+   "n_seeds": 10,
+   "source": "results/rerun_m1/e4",
+   "git_sha": "8841393b3419b91f518771a08484292c4a807813",
+   "timestamp": "2026-11-07T07:39:10.753982+00:00"
   },
   "e4_uci": {
    "metrics": {
-    "n_outlets_joined": 149,
-    "n_events_used": 4207,
-    "spearman_fact": -0.00948745970691045,
-    "spearman_bias_abs": -0.08466292345881919,
-    "spearman_fact_ci_lower": -0.16688269867626992,
-    "spearman_fact_ci_upper": 0.14762588975177773,
-    "spearman_bias_abs_ci_lower": -0.22778696258656794,
-    "spearman_bias_abs_ci_upper": 0.07646055793820827
+    "n_outlets_joined": 207,
+    "n_events_used": 7202,
+    "spearman_fact": -0.09034320425859531,
+    "spearman_bias_abs": -0.003194562708169539,
+    "spearman_fact_ci_lower": -0.22600798569488087,
+    "spearman_fact_ci_upper": 0.04563660490237305,
+    "spearman_bias_abs_ci_lower": -0.13563776728888213,
+    "spearman_bias_abs_ci_upper": 0.13127899712535515,
+    "min_obs": 3,
+    "n_claims": 422703,
+    "n_articles_total": 422703
    },
-   "git_sha": "c7033c842f0f4dd1f3c940185c5a3295e9d4eec7",
-   "timestamp": "2026-06-12T01:59:51.023144+00:00"
+   "n_seeds": 10,
+   "source": "results/rerun_m1/e4_uci",
+   "git_sha": "8841393b3419b91f518771a08484292c4a807813",
+   "timestamp": "2026-11-07T07:40:12.292204+00:00"
   }
  },
  "corpora": {
@@ -179,43 +192,223 @@
  },
  "e3b_scatter": [
   {
+   "outlet": "imdb.com",
+   "fake_share": 1.0,
+   "reliability": 0.6517
+  },
+  {
+   "outlet": "ohnotheydidnt.livejournal.com",
+   "fake_share": 0.2308,
+   "reliability": 0.6192
+  },
+  {
+   "outlet": "globalnews.ca",
+   "fake_share": 0.1304,
+   "reliability": 0.5781
+  },
+  {
+   "outlet": "npr.org",
+   "fake_share": 0.1,
+   "reliability": 0.5723
+  },
+  {
+   "outlet": "gq.com",
+   "fake_share": 0.1538,
+   "reliability": 0.5713
+  },
+  {
+   "outlet": "tmz.com",
+   "fake_share": 0.2593,
+   "reliability": 0.5621
+  },
+  {
+   "outlet": "inquisitr.com",
+   "fake_share": 0.6667,
+   "reliability": 0.5545
+  },
+  {
+   "outlet": "refinery29.com",
+   "fake_share": 0.1475,
+   "reliability": 0.5485
+  },
+  {
+   "outlet": "glamour.com",
+   "fake_share": 0.0753,
+   "reliability": 0.5477
+  },
+  {
+   "outlet": "theguardian.com",
+   "fake_share": 0.2111,
+   "reliability": 0.5387
+  },
+  {
+   "outlet": "aol.com",
+   "fake_share": 0.2963,
+   "reliability": 0.5353
+  },
+  {
+   "outlet": "huffingtonpost.com",
+   "fake_share": 0.22,
+   "reliability": 0.5344
+  },
+  {
+   "outlet": "popculture.com",
+   "fake_share": 0.0513,
+   "reliability": 0.5329
+  },
+  {
+   "outlet": "express.co.uk",
+   "fake_share": 0.4286,
+   "reliability": 0.5317
+  },
+  {
+   "outlet": "thewrap.com",
+   "fake_share": 0.0904,
+   "reliability": 0.5253
+  },
+  {
+   "outlet": "elitedaily.com",
+   "fake_share": 0.1935,
+   "reliability": 0.5252
+  },
+  {
+   "outlet": "nydailynews.com",
+   "fake_share": 0.1607,
+   "reliability": 0.5223
+  },
+  {
+   "outlet": "kardashiantoday.com",
+   "fake_share": 0.0417,
+   "reliability": 0.5203
+  },
+  {
    "outlet": "longroom.com",
    "fake_share": 0.0,
-   "reliability": 0.5837
+   "reliability": 0.5202
+  },
+  {
+   "outlet": "mirror.co.uk",
+   "fake_share": 0.4632,
+   "reliability": 0.5194
+  },
+  {
+   "outlet": "metro.co.uk",
+   "fake_share": 0.5606,
+   "reliability": 0.516
   },
   {
    "outlet": "etonline.com",
    "fake_share": 0.1049,
-   "reliability": 0.5415
+   "reliability": 0.5154
   },
   {
-   "outlet": "people.com",
-   "fake_share": 0.1166,
-   "reliability": 0.5255
+   "outlet": "msn.com",
+   "fake_share": 0.3651,
+   "reliability": 0.5151
   },
   {
-   "outlet": "hollywoodlife.com",
-   "fake_share": 0.8658,
-   "reliability": 0.5097
+   "outlet": "marriedbiography.com",
+   "fake_share": 0.7143,
+   "reliability": 0.5142
   },
   {
    "outlet": "usatoday.com",
    "fake_share": 0.1053,
+   "reliability": 0.5137
+  },
+  {
+   "outlet": "eonline.com",
+   "fake_share": 1.0,
+   "reliability": 0.5133
+  },
+  {
+   "outlet": "vanityfair.com",
+   "fake_share": 0.1958,
+   "reliability": 0.5117
+  },
+  {
+   "outlet": "okmagazine.com",
+   "fake_share": 0.6889,
+   "reliability": 0.511
+  },
+  {
+   "outlet": "radaronline.com",
+   "fake_share": 0.8984,
    "reliability": 0.5085
   },
   {
    "outlet": "dailymail.co.uk",
    "fake_share": 0.1991,
-   "reliability": 0.5069
+   "reliability": 0.5082
+  },
+  {
+   "outlet": "hollywoodlife.com",
+   "fake_share": 0.8658,
+   "reliability": 0.508
+  },
+  {
+   "outlet": "people.com",
+   "fake_share": 0.1166,
+   "reliability": 0.5074
   },
   {
    "outlet": "usmagazine.com",
    "fake_share": 0.1964,
-   "reliability": 0.5051
+   "reliability": 0.507
+  },
+  {
+   "outlet": "politifact.com",
+   "fake_share": 0.08,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "cbsnews.com",
+   "fake_share": 0.1833,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "abcnews.go.com",
+   "fake_share": 0.1136,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "nbcnews.com",
+   "fake_share": 0.1136,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "medium.com",
+   "fake_share": 0.0374,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "nbc.com",
+   "fake_share": 0.25,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "nytimes.com",
+   "fake_share": 0.1485,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "washingtonpost.com",
+   "fake_share": 0.2232,
+   "reliability": 0.5
   },
   {
    "outlet": "foxnews.com",
    "fake_share": 0.2677,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "reuters.com",
+   "fake_share": 0.0833,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "forbes.com",
+   "fake_share": 0.1228,
    "reliability": 0.5
   },
   {
@@ -224,8 +417,103 @@
    "reliability": 0.5
   },
   {
+   "outlet": "cnn.com",
+   "fake_share": 0.1864,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "businessinsider.com",
+   "fake_share": 0.19,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "yournewswire.com",
+   "fake_share": 1.0,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "independent.co.uk",
+   "fake_share": 0.2045,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "newsweek.com",
+   "fake_share": 0.45,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "thesun.co.uk",
+   "fake_share": 0.5789,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "bbc.com",
+   "fake_share": 0.0727,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "rollingstone.com",
+   "fake_share": 0.1235,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "theverge.com",
+   "fake_share": 0.087,
+   "reliability": 0.5
+  },
+  {
    "outlet": "hollywoodreporter.com",
    "fake_share": 0.1032,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "reddit.com",
+   "fake_share": 0.1,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "brides.com",
+   "fake_share": 0.1463,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "en.wikipedia.org",
+   "fake_share": 0.1708,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "tvline.com",
+   "fake_share": 0.0149,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "bravotv.com",
+   "fake_share": 0.0738,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "theworldnews.net",
+   "fake_share": 0.0244,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "indiewire.com",
+   "fake_share": 0.0323,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "w3livenews.com",
+   "fake_share": 0.0435,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "cosmopolitan.com",
+   "fake_share": 0.1831,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "harpersbazaar.com",
+   "fake_share": 0.14,
    "reliability": 0.5
   },
   {
@@ -234,8 +522,73 @@
    "reliability": 0.5
   },
   {
+   "outlet": "hellogiggles.com",
+   "fake_share": 0.0506,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "vogue.com",
+   "fake_share": 0.1778,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "article.wn.com",
+   "fake_share": 0.0,
+   "reliability": 0.5
+  },
+  {
    "outlet": "today.com",
    "fake_share": 0.0722,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "wstale.com",
+   "fake_share": 0.0,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "complex.com",
+   "fake_share": 0.2222,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "teenvogue.com",
+   "fake_share": 0.1746,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "stuff.co.nz",
+   "fake_share": 0.3333,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "instyle.com",
+   "fake_share": 0.0945,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "nextdivas.com",
+   "fake_share": 0.0,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "nme.com",
+   "fake_share": 0.2143,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "upi.com",
+   "fake_share": 0.029,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "independent.ie",
+   "fake_share": 0.2857,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "ew.com",
+   "fake_share": 0.1687,
    "reliability": 0.5
   },
   {
@@ -244,1054 +597,2010 @@
    "reliability": 0.5
   },
   {
+   "outlet": "hotnewhiphop.com",
+   "fake_share": 0.4167,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "kartiavelino.com",
+   "fake_share": 0.0,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "extratv.com",
+   "fake_share": 0.3409,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "uk.businessinsider.com",
+   "fake_share": 0.1333,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "biphoo.com",
+   "fake_share": 0.0278,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "storiesflow.com",
+   "fake_share": 0.0,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "aceshowbiz.com",
+   "fake_share": 0.7059,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "brit.co",
+   "fake_share": 0.129,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "toofab.com",
+   "fake_share": 0.1167,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "yahoo.com",
+   "fake_share": 0.38,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "nickiswift.com",
+   "fake_share": 0.1538,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "gossipbucket.com",
+   "fake_share": 0.0,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "etcanada.com",
+   "fake_share": 0.1429,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "thedailybeast.com",
+   "fake_share": 0.1786,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "scoopnest.com",
+   "fake_share": 0.02,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "zerchoo.com",
+   "fake_share": 0.0,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "news.com.au",
+   "fake_share": 0.4186,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "billboard.com",
+   "fake_share": 0.1571,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "popsugar.com",
+   "fake_share": 0.2911,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "tvguide.com",
+   "fake_share": 0.0645,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "oxygen.com",
+   "fake_share": 0.1667,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "ibtimes.co.uk",
+   "fake_share": 0.5556,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "justjared.com",
+   "fake_share": 0.3077,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "worldnews.easybranches.com",
+   "fake_share": 0.0,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "intouchweekly.com",
+   "fake_share": 0.7867,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "townandcountrymag.com",
+   "fake_share": 0.2059,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "dailystar.co.uk",
+   "fake_share": 0.8333,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "pagesix.com",
+   "fake_share": 0.2695,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "951wayv.com",
+   "fake_share": 0.0,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "bustle.com",
+   "fake_share": 0.1079,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "supernewsworld.com",
+   "fake_share": 0.0,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "bojtv.com",
+   "fake_share": 0.0,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "abc.go.com",
+   "fake_share": 0.1622,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "cheatsheet.com",
+   "fake_share": 0.2857,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "vulture.com",
+   "fake_share": 0.1143,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "timesofindia.indiatimes.com",
+   "fake_share": 0.4,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "yourtango.com",
+   "fake_share": 0.875,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "omgcheckitout.com",
+   "fake_share": 0.0,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "mashable.com",
+   "fake_share": 0.1818,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "ibtimes.com",
+   "fake_share": 0.5385,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "her.ie",
+   "fake_share": 0.1538,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "telegraph.co.uk",
+   "fake_share": 0.3191,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "thecut.com",
+   "fake_share": 0.2963,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "ktvb.com",
+   "fake_share": 0.0,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "comicbook.com",
+   "fake_share": 0.3,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "en.paperblog.com",
+   "fake_share": 0.0,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "thetalko.com",
+   "fake_share": 0.2,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "news.sky.com",
+   "fake_share": 0.0,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "us.hola.com",
+   "fake_share": 0.0625,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "hellomagazine.com",
+   "fake_share": 0.25,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "wmagazine.com",
+   "fake_share": 0.2549,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "closerweekly.com",
+   "fake_share": 0.2759,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "allure.com",
+   "fake_share": 0.0789,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "j-14.com",
+   "fake_share": 0.3125,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "buzznews.co.uk",
+   "fake_share": 0.0,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "archyworldys.com",
+   "fake_share": 0.0476,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "standard.co.uk",
+   "fake_share": 0.2308,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "glamourmagazine.co.uk",
+   "fake_share": 0.2,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "newhot997.com",
+   "fake_share": 0.0,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "thehollywoodgossip.com",
+   "fake_share": 0.8333,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "kardashians.trendolizer.com",
+   "fake_share": 0.0,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "nbcsandiego.com",
+   "fake_share": 0.0,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "wetpaint.com",
+   "fake_share": 0.4737,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "mercurynews.com",
+   "fake_share": 0.6154,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "realityblurb.com",
+   "fake_share": 0.0909,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "digitalspy.com",
+   "fake_share": 0.2857,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "economictimes.indiatimes.com",
+   "fake_share": 0.5,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "popcrush.com",
+   "fake_share": 0.0909,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "ajc.com",
+   "fake_share": 0.1364,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "countryliving.com",
+   "fake_share": 0.125,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "marieclaire.com.au",
+   "fake_share": 0.4286,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "latimes.com",
+   "fake_share": 0.3684,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "k92radio.com",
+   "fake_share": 0.0,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "newidea.com.au",
+   "fake_share": 0.9444,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "marieclaire.com",
+   "fake_share": 0.2188,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "romper.com",
+   "fake_share": 0.16,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "us.blastingnews.com",
+   "fake_share": 0.3125,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "glittermagrocks.com",
+   "fake_share": 0.0,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "christianpost.com",
+   "fake_share": 0.125,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "mid-day.com",
+   "fake_share": 0.4286,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "capitalfm.com",
+   "fake_share": 0.3636,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "vh1.com",
+   "fake_share": 0.2222,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "fortune.com",
+   "fake_share": 0.125,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "9news.com",
+   "fake_share": 0.0,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "girlfriend.com.au",
+   "fake_share": 0.8182,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "wwd.com",
+   "fake_share": 0.0,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "tasteofcountry.com",
+   "fake_share": 0.1765,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "essence.com",
+   "fake_share": 0.0588,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "denofgeek.com",
+   "fake_share": 0.0,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "justjaredjr.com",
+   "fake_share": 0.0769,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "sheknows.com",
+   "fake_share": 0.3571,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "thegrapevine.theroot.com",
+   "fake_share": 0.0,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "dailytelegraph.com.au",
+   "fake_share": 0.6667,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "harpersbazaar.com.au",
+   "fake_share": 0.5714,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "newsbeezer.com",
+   "fake_share": 0.125,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "redbookmag.com",
+   "fake_share": 0.3333,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "thestir.cafemom.com",
+   "fake_share": 0.5217,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "lifeandstylemag.com",
+   "fake_share": 0.8333,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "click2houston.com",
+   "fake_share": 0.125,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "meaww.com",
+   "fake_share": 0.3333,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "marthastewartweddings.com",
+   "fake_share": 0.4,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "naughtygossip.com",
+   "fake_share": 0.6667,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "ibtimes.co.in",
+   "fake_share": 0.963,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "journalpost.com",
+   "fake_share": 0.8,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "celebitchy.com",
+   "fake_share": 1.0,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "celebdirtylaundry.com",
+   "fake_share": 1.0,
+   "reliability": 0.5
+  },
+  {
+   "outlet": "iheart.com",
+   "fake_share": 0.6087,
+   "reliability": 0.4904
+  },
+  {
+   "outlet": "deadline.com",
+   "fake_share": 0.1087,
+   "reliability": 0.4585
+  },
+  {
    "outlet": "elle.com",
    "fake_share": 0.2344,
-   "reliability": 0.4647
+   "reliability": 0.4539
+  },
+  {
+   "outlet": "thisisinsider.com",
+   "fake_share": 0.1481,
+   "reliability": 0.2875
+  },
+  {
+   "outlet": "money.cnn.com",
+   "fake_share": 0.0714,
+   "reliability": 0.2546
   }
  ],
  "e4_uci_scatter": [
   {
-   "outlet": "scotsman.com",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.99,
-   "n_articles": 74
-  },
-  {
-   "outlet": "taipeitimes.com",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.99,
-   "n_articles": 81
-  },
-  {
-   "outlet": "abc.net.au",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.986,
-   "n_articles": 159
-  },
-  {
-   "outlet": "newstatesman.com",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.9843,
-   "n_articles": 16
-  },
-  {
-   "outlet": "jpost.com",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.9782,
-   "n_articles": 44
-  },
-  {
-   "outlet": "mirror.co.uk",
+   "outlet": "townhall.com",
    "fact": "mixed",
    "fact_ordinal": 1,
-   "reliability": 0.9762,
-   "n_articles": 348
-  },
-  {
-   "outlet": "breitbart.com",
-   "fact": "low",
-   "fact_ordinal": 0,
-   "reliability": 0.9762,
-   "n_articles": 157
-  },
-  {
-   "outlet": "theconversation.com",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.9728,
-   "n_articles": 50
-  },
-  {
-   "outlet": "euronews.com",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.9713,
-   "n_articles": 217
-  },
-  {
-   "outlet": "scmp.com",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.9692,
-   "n_articles": 275
-  },
-  {
-   "outlet": "thewrap.com",
-   "fact": "mixed",
-   "fact_ordinal": 1,
-   "reliability": 0.9675,
-   "n_articles": 287
+   "reliability": 0.99,
+   "n_articles": 77
   },
   {
    "outlet": "cp24.com",
    "fact": "high",
    "fact_ordinal": 2,
-   "reliability": 0.9669,
-   "n_articles": 93
+   "reliability": 0.99,
+   "n_articles": 180
   },
   {
-   "outlet": "vox.com",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.9632,
-   "n_articles": 108
-  },
-  {
-   "outlet": "japantimes.co.jp",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.9584,
-   "n_articles": 172
-  },
-  {
-   "outlet": "cosmopolitan.com",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.9506,
-   "n_articles": 53
-  },
-  {
-   "outlet": "townhall.com",
+   "outlet": "dailytelegraph.com.au",
    "fact": "mixed",
    "fact_ordinal": 1,
-   "reliability": 0.9482,
-   "n_articles": 41
-  },
-  {
-   "outlet": "dailycaller.com",
-   "fact": "mixed",
-   "fact_ordinal": 1,
-   "reliability": 0.9453,
-   "n_articles": 192
-  },
-  {
-   "outlet": "680news.com",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.9385,
-   "n_articles": 29
-  },
-  {
-   "outlet": "torontosun.com",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.9296,
-   "n_articles": 82
-  },
-  {
-   "outlet": "huffingtonpost.com",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.8849,
-   "n_articles": 1383
-  },
-  {
-   "outlet": "financialexpress.com",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.8561,
-   "n_articles": 385
-  },
-  {
-   "outlet": "wonkette.com",
-   "fact": "mixed",
-   "fact_ordinal": 1,
-   "reliability": 0.8214,
-   "n_articles": 16
-  },
-  {
-   "outlet": "thegrio.com",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.817,
-   "n_articles": 58
-  },
-  {
-   "outlet": "consumerist.com",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.8024,
-   "n_articles": 171
-  },
-  {
-   "outlet": "dailymail.co.uk",
-   "fact": "mixed",
-   "fact_ordinal": 1,
-   "reliability": 0.7806,
-   "n_articles": 1268
-  },
-  {
-   "outlet": "weeklystandard.com",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.7496,
-   "n_articles": 13
-  },
-  {
-   "outlet": "people.com",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.6531,
-   "n_articles": 227
-  },
-  {
-   "outlet": "vanityfair.com",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.6091,
-   "n_articles": 23
-  },
-  {
-   "outlet": "rte.ie",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.5272,
-   "n_articles": 322
-  },
-  {
-   "outlet": "slate.com",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.5188,
-   "n_articles": 281
-  },
-  {
-   "outlet": "novinite.com",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.5142,
-   "n_articles": 32
-  },
-  {
-   "outlet": "digitaljournal.com",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.5,
-   "n_articles": 274
+   "reliability": 0.99,
+   "n_articles": 30
   },
   {
    "outlet": "wnd.com",
    "fact": "mixed",
    "fact_ordinal": 1,
-   "reliability": 0.5,
-   "n_articles": 102
+   "reliability": 0.99,
+   "n_articles": 183
   },
   {
-   "outlet": "thinkprogress.org",
-   "fact": "mixed",
-   "fact_ordinal": 1,
-   "reliability": 0.5,
-   "n_articles": 82
-  },
-  {
-   "outlet": "rawstory.com",
-   "fact": "mixed",
-   "fact_ordinal": 1,
-   "reliability": 0.5,
-   "n_articles": 206
-  },
-  {
-   "outlet": "voanews.com",
+   "outlet": "scotsman.com",
    "fact": "high",
    "fact_ordinal": 2,
-   "reliability": 0.5,
-   "n_articles": 102
+   "reliability": 0.9861,
+   "n_articles": 162
+  },
+  {
+   "outlet": "dailycaller.com",
+   "fact": "mixed",
+   "fact_ordinal": 1,
+   "reliability": 0.9852,
+   "n_articles": 331
+  },
+  {
+   "outlet": "newstatesman.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.9813,
+   "n_articles": 32
+  },
+  {
+   "outlet": "vox.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.9799,
+   "n_articles": 179
+  },
+  {
+   "outlet": "rte.ie",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.9756,
+   "n_articles": 578
+  },
+  {
+   "outlet": "thegrio.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.9751,
+   "n_articles": 105
+  },
+  {
+   "outlet": "breitbart.com",
+   "fact": "low",
+   "fact_ordinal": 0,
+   "reliability": 0.9671,
+   "n_articles": 281
+  },
+  {
+   "outlet": "newsmax.com",
+   "fact": "mixed",
+   "fact_ordinal": 1,
+   "reliability": 0.9639,
+   "n_articles": 550
+  },
+  {
+   "outlet": "torontosun.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.9589,
+   "n_articles": 140
+  },
+  {
+   "outlet": "consumerist.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.9558,
+   "n_articles": 298
+  },
+  {
+   "outlet": "taipeitimes.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.9521,
+   "n_articles": 130
   },
   {
    "outlet": "business2community.com",
    "fact": "high",
    "fact_ordinal": 2,
+   "reliability": 0.9344,
+   "n_articles": 290
+  },
+  {
+   "outlet": "mirror.co.uk",
+   "fact": "mixed",
+   "fact_ordinal": 1,
+   "reliability": 0.9324,
+   "n_articles": 654
+  },
+  {
+   "outlet": "english.ahram.org.eg",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.923,
+   "n_articles": 63
+  },
+  {
+   "outlet": "thewrap.com",
+   "fact": "mixed",
+   "fact_ordinal": 1,
+   "reliability": 0.9147,
+   "n_articles": 539
+  },
+  {
+   "outlet": "thefrisky.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.9132,
+   "n_articles": 130
+  },
+  {
+   "outlet": "foxnews.com",
+   "fact": "mixed",
+   "fact_ordinal": 1,
+   "reliability": 0.9003,
+   "n_articles": 806
+  },
+  {
+   "outlet": "people.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.8867,
+   "n_articles": 396
+  },
+  {
+   "outlet": "huffingtonpost.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.871,
+   "n_articles": 2606
+  },
+  {
+   "outlet": "dailymail.co.uk",
+   "fact": "mixed",
+   "fact_ordinal": 1,
+   "reliability": 0.8687,
+   "n_articles": 2264
+  },
+  {
+   "outlet": "express.co.uk",
+   "fact": "mixed",
+   "fact_ordinal": 1,
+   "reliability": 0.8582,
+   "n_articles": 542
+  },
+  {
+   "outlet": "abc.net.au",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.8348,
+   "n_articles": 298
+  },
+  {
+   "outlet": "wonkette.com",
+   "fact": "mixed",
+   "fact_ordinal": 1,
+   "reliability": 0.818,
+   "n_articles": 31
+  },
+  {
+   "outlet": "euronews.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.811,
+   "n_articles": 414
+  },
+  {
+   "outlet": "news24.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.7956,
+   "n_articles": 215
+  },
+  {
+   "outlet": "rawstory.com",
+   "fact": "mixed",
+   "fact_ordinal": 1,
+   "reliability": 0.7938,
+   "n_articles": 405
+  },
+  {
+   "outlet": "voanews.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.7621,
+   "n_articles": 191
+  },
+  {
+   "outlet": "christianpost.com",
+   "fact": "mixed",
+   "fact_ordinal": 1,
+   "reliability": 0.7542,
+   "n_articles": 287
+  },
+  {
+   "outlet": "timesofindia.indiatimes.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.7519,
+   "n_articles": 1354
+  },
+  {
+   "outlet": "upi.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.7192,
+   "n_articles": 893
+  },
+  {
+   "outlet": "idahostatesman.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.6617,
+   "n_articles": 41
+  },
+  {
+   "outlet": "nymag.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.6352,
+   "n_articles": 215
+  },
+  {
+   "outlet": "newsbusters.org",
+   "fact": "mixed",
+   "fact_ordinal": 1,
+   "reliability": 0.6167,
+   "n_articles": 70
+  },
+  {
+   "outlet": "scmp.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.5658,
+   "n_articles": 471
+  },
+  {
+   "outlet": "theblaze.com",
+   "fact": "mixed",
+   "fact_ordinal": 1,
+   "reliability": 0.5433,
+   "n_articles": 224
+  },
+  {
+   "outlet": "washingtonexaminer.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.5392,
+   "n_articles": 146
+  },
+  {
+   "outlet": "financialexpress.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.5261,
+   "n_articles": 727
+  },
+  {
+   "outlet": "rollcall.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.507,
+   "n_articles": 9
+  },
+  {
+   "outlet": "marketwatch.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.5026,
+   "n_articles": 1456
+  },
+  {
+   "outlet": "afr.com",
+   "fact": "high",
+   "fact_ordinal": 2,
    "reliability": 0.5,
-   "n_articles": 156
+   "n_articles": 175
+  },
+  {
+   "outlet": "thediplomat.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.5,
+   "n_articles": 14
   },
   {
    "outlet": "thenation.com",
    "fact": "high",
    "fact_ordinal": 2,
    "reliability": 0.5,
-   "n_articles": 12
+   "n_articles": 18
+  },
+  {
+   "outlet": "novinite.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.5,
+   "n_articles": 64
   },
   {
    "outlet": "allgov.com",
    "fact": "high",
    "fact_ordinal": 2,
    "reliability": 0.5,
-   "n_articles": 11
-  },
-  {
-   "outlet": "indianexpress.com",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.5,
-   "n_articles": 164
+   "n_articles": 32
   },
   {
    "outlet": "pastemagazine.com",
    "fact": "high",
    "fact_ordinal": 2,
    "reliability": 0.5,
-   "n_articles": 111
-  },
-  {
-   "outlet": "rappler.com",
-   "fact": "mixed",
-   "fact_ordinal": 1,
-   "reliability": 0.5,
-   "n_articles": 165
-  },
-  {
-   "outlet": "opednews.com",
-   "fact": "mixed",
-   "fact_ordinal": 1,
-   "reliability": 0.5,
-   "n_articles": 16
-  },
-  {
-   "outlet": "thefederalist.com",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.5,
-   "n_articles": 12
-  },
-  {
-   "outlet": "jacksonsun.com",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.5,
-   "n_articles": 11
-  },
-  {
-   "outlet": "abqjournal.com",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.5,
-   "n_articles": 86
-  },
-  {
-   "outlet": "pnj.com",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.5,
-   "n_articles": 17
-  },
-  {
-   "outlet": "beliefnet.com",
-   "fact": "mixed",
-   "fact_ordinal": 1,
-   "reliability": 0.5,
-   "n_articles": 23
-  },
-  {
-   "outlet": "albawaba.com",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.5,
-   "n_articles": 33
-  },
-  {
-   "outlet": "castanet.net",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.5,
-   "n_articles": 104
-  },
-  {
-   "outlet": "aninews.in",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.5,
-   "n_articles": 70
-  },
-  {
-   "outlet": "dailyrecord.co.uk",
-   "fact": "mixed",
-   "fact_ordinal": 1,
-   "reliability": 0.5,
-   "n_articles": 77
-  },
-  {
-   "outlet": "thefrisky.com",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.5,
-   "n_articles": 75
-  },
-  {
-   "outlet": "postandcourier.com",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.5,
-   "n_articles": 86
-  },
-  {
-   "outlet": "bdnews24.com",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.5,
-   "n_articles": 66
-  },
-  {
-   "outlet": "newyorker.com",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.5,
-   "n_articles": 37
-  },
-  {
-   "outlet": "recode.net",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.5,
-   "n_articles": 205
-  },
-  {
-   "outlet": "wsws.org",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.5,
-   "n_articles": 14
-  },
-  {
-   "outlet": "heraldtribune.com",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.5,
-   "n_articles": 33
-  },
-  {
-   "outlet": "daytondailynews.com",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.5,
-   "n_articles": 37
-  },
-  {
-   "outlet": "makeuseof.com",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.5,
-   "n_articles": 14
-  },
-  {
-   "outlet": "nationaljournal.com",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.5,
-   "n_articles": 66
-  },
-  {
-   "outlet": "patheos.com",
-   "fact": "mixed",
-   "fact_ordinal": 1,
-   "reliability": 0.5,
-   "n_articles": 34
-  },
-  {
-   "outlet": "towleroad.com",
-   "fact": "mixed",
-   "fact_ordinal": 1,
-   "reliability": 0.5,
-   "n_articles": 59
-  },
-  {
-   "outlet": "personalliberty.com",
-   "fact": "low",
-   "fact_ordinal": 0,
-   "reliability": 0.5,
-   "n_articles": 20
-  },
-  {
-   "outlet": "thejournal.ie",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.5,
-   "n_articles": 34
+   "n_articles": 216
   },
   {
    "outlet": "auburnpub.com",
    "fact": "high",
    "fact_ordinal": 2,
    "reliability": 0.5,
-   "n_articles": 22
+   "n_articles": 48
   },
   {
-   "outlet": "knoxnews.com",
+   "outlet": "mlive.com",
    "fact": "high",
    "fact_ordinal": 2,
    "reliability": 0.5,
-   "n_articles": 27
+   "n_articles": 263
   },
   {
-   "outlet": "theday.com",
+   "outlet": "newyorker.com",
    "fact": "high",
    "fact_ordinal": 2,
-   "reliability": 0.5,
-   "n_articles": 64
-  },
-  {
-   "outlet": "canadafreepress.com",
-   "fact": "low",
-   "fact_ordinal": 0,
-   "reliability": 0.5,
-   "n_articles": 27
-  },
-  {
-   "outlet": "goerie.com",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.5,
-   "n_articles": 91
-  },
-  {
-   "outlet": "ft.com",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.5,
-   "n_articles": 14
-  },
-  {
-   "outlet": "msnbc.com",
-   "fact": "mixed",
-   "fact_ordinal": 1,
    "reliability": 0.5,
    "n_articles": 61
   },
   {
-   "outlet": "queerty.com",
+   "outlet": "castanet.net",
    "fact": "high",
    "fact_ordinal": 2,
    "reliability": 0.5,
-   "n_articles": 20
+   "n_articles": 189
   },
   {
-   "outlet": "gq.com",
+   "outlet": "defenseone.com",
    "fact": "high",
    "fact_ordinal": 2,
    "reliability": 0.5,
-   "n_articles": 20
+   "n_articles": 5
   },
   {
-   "outlet": "thenews.com.pk",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.5,
-   "n_articles": 65
-  },
-  {
-   "outlet": "mcall.com",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.5,
-   "n_articles": 22
-  },
-  {
-   "outlet": "english.ahram.org.eg",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.5,
-   "n_articles": 31
-  },
-  {
-   "outlet": "esquire.com",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.5,
-   "n_articles": 14
-  },
-  {
-   "outlet": "en.mercopress.com",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.5,
-   "n_articles": 23
-  },
-  {
-   "outlet": "dailytelegraph.com.au",
-   "fact": "mixed",
-   "fact_ordinal": 1,
-   "reliability": 0.5,
-   "n_articles": 11
-  },
-  {
-   "outlet": "concordmonitor.com",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.5,
-   "n_articles": 31
-  },
-  {
-   "outlet": "rferl.org",
+   "outlet": "austinchronicle.com",
    "fact": "high",
    "fact_ordinal": 2,
    "reliability": 0.5,
    "n_articles": 16
   },
   {
-   "outlet": "pinknews.co.uk",
+   "outlet": "opednews.com",
+   "fact": "mixed",
+   "fact_ordinal": 1,
+   "reliability": 0.5,
+   "n_articles": 27
+  },
+  {
+   "outlet": "truthdig.com",
    "fact": "high",
    "fact_ordinal": 2,
    "reliability": 0.5,
-   "n_articles": 37
+   "n_articles": 32
+  },
+  {
+   "outlet": "redalertpolitics.com",
+   "fact": "mixed",
+   "fact_ordinal": 1,
+   "reliability": 0.5,
+   "n_articles": 23
+  },
+  {
+   "outlet": "politicususa.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.5,
+   "n_articles": 14
+  },
+  {
+   "outlet": "thefederalist.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.5,
+   "n_articles": 21
+  },
+  {
+   "outlet": "jpost.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.5,
+   "n_articles": 98
   },
   {
    "outlet": "twitchy.com",
    "fact": "mixed",
    "fact_ordinal": 1,
    "reliability": 0.5,
-   "n_articles": 11
+   "n_articles": 18
   },
   {
-   "outlet": "lifenews.com",
+   "outlet": "bangkokpost.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.5,
+   "n_articles": 294
+  },
+  {
+   "outlet": "pnj.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.5,
+   "n_articles": 38
+  },
+  {
+   "outlet": "dailyrecord.co.uk",
    "fact": "mixed",
    "fact_ordinal": 1,
    "reliability": 0.5,
-   "n_articles": 12
+   "n_articles": 145
   },
   {
-   "outlet": "ny1.com",
+   "outlet": "mcall.com",
    "fact": "high",
    "fact_ordinal": 2,
    "reliability": 0.5,
-   "n_articles": 16
+   "n_articles": 45
   },
   {
-   "outlet": "consumerreports.org",
+   "outlet": "albawaba.com",
    "fact": "high",
    "fact_ordinal": 2,
    "reliability": 0.5,
-   "n_articles": 20
+   "n_articles": 69
   },
   {
-   "outlet": "inthesetimes.com",
+   "outlet": "daytondailynews.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.5,
+   "n_articles": 58
+  },
+  {
+   "outlet": "postandcourier.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.5,
+   "n_articles": 149
+  },
+  {
+   "outlet": "federalnewsradio.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.5,
+   "n_articles": 21
+  },
+  {
+   "outlet": "towleroad.com",
+   "fact": "mixed",
+   "fact_ordinal": 1,
+   "reliability": 0.5,
+   "n_articles": 99
+  },
+  {
+   "outlet": "jacksonsun.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.5,
+   "n_articles": 21
+  },
+  {
+   "outlet": "tehrantimes.com",
+   "fact": "mixed",
+   "fact_ordinal": 1,
+   "reliability": 0.5,
+   "n_articles": 7
+  },
+  {
+   "outlet": "beliefnet.com",
+   "fact": "mixed",
+   "fact_ordinal": 1,
+   "reliability": 0.5,
+   "n_articles": 43
+  },
+  {
+   "outlet": "sctimes.com",
    "fact": "high",
    "fact_ordinal": 2,
    "reliability": 0.5,
    "n_articles": 10
   },
   {
-   "outlet": "newsbusters.org",
-   "fact": "mixed",
-   "fact_ordinal": 1,
-   "reliability": 0.5,
-   "n_articles": 44
-  },
-  {
-   "outlet": "spectator.org",
+   "outlet": "chicagoreader.com",
    "fact": "high",
    "fact_ordinal": 2,
    "reliability": 0.5,
-   "n_articles": 14
+   "n_articles": 18
   },
   {
-   "outlet": "mediamatters.org",
+   "outlet": "esquire.com",
    "fact": "high",
    "fact_ordinal": 2,
    "reliability": 0.5,
-   "n_articles": 13
+   "n_articles": 34
   },
   {
-   "outlet": "govexec.com",
+   "outlet": "680news.com",
    "fact": "high",
    "fact_ordinal": 2,
    "reliability": 0.5,
-   "n_articles": 13
+   "n_articles": 52
   },
   {
-   "outlet": "morningstaronline.co.uk",
+   "outlet": "wral.com",
    "fact": "high",
    "fact_ordinal": 2,
    "reliability": 0.5,
-   "n_articles": 10
-  },
-  {
-   "outlet": "humanevents.com",
-   "fact": "mixed",
-   "fact_ordinal": 1,
-   "reliability": 0.5,
-   "n_articles": 13
-  },
-  {
-   "outlet": "dailysabah.com",
-   "fact": "mixed",
-   "fact_ordinal": 1,
-   "reliability": 0.5,
-   "n_articles": 64
-  },
-  {
-   "outlet": "observer.com",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.5,
-   "n_articles": 40
-  },
-  {
-   "outlet": "truth-out.org",
-   "fact": "mixed",
-   "fact_ordinal": 1,
-   "reliability": 0.5,
-   "n_articles": 10
-  },
-  {
-   "outlet": "timesofsandiego.com",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.5,
-   "n_articles": 15
+   "n_articles": 72
   },
   {
    "outlet": "tasnimnews.com",
    "fact": "mixed",
    "fact_ordinal": 1,
    "reliability": 0.5,
-   "n_articles": 11
+   "n_articles": 32
   },
   {
-   "outlet": "guampdn.com",
-   "fact": "high",
-   "fact_ordinal": 2,
+   "outlet": "cnsnews.com",
+   "fact": "low",
+   "fact_ordinal": 0,
    "reliability": 0.5,
-   "n_articles": 11
-  },
-  {
-   "outlet": "foxnews.com",
-   "fact": "mixed",
-   "fact_ordinal": 1,
-   "reliability": 0.5,
-   "n_articles": 433
-  },
-  {
-   "outlet": "wral.com",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.4998,
-   "n_articles": 39
-  },
-  {
-   "outlet": "freebeacon.com",
-   "fact": "mixed",
-   "fact_ordinal": 1,
-   "reliability": 0.4994,
-   "n_articles": 26
-  },
-  {
-   "outlet": "americanthinker.com",
-   "fact": "mixed",
-   "fact_ordinal": 1,
-   "reliability": 0.4993,
-   "n_articles": 22
-  },
-  {
-   "outlet": "nymag.com",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.4982,
-   "n_articles": 107
-  },
-  {
-   "outlet": "thejakartapost.com",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.4979,
-   "n_articles": 39
-  },
-  {
-   "outlet": "mashable.com",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.4974,
-   "n_articles": 407
-  },
-  {
-   "outlet": "newsmax.com",
-   "fact": "mixed",
-   "fact_ordinal": 1,
-   "reliability": 0.4973,
-   "n_articles": 287
-  },
-  {
-   "outlet": "gizmodo.com",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.4971,
-   "n_articles": 89
-  },
-  {
-   "outlet": "federalnewsradio.com",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.4969,
-   "n_articles": 10
-  },
-  {
-   "outlet": "jezebel.com",
-   "fact": "mixed",
-   "fact_ordinal": 1,
-   "reliability": 0.4957,
-   "n_articles": 182
-  },
-  {
-   "outlet": "timesofindia.indiatimes.com",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.4948,
-   "n_articles": 711
+   "n_articles": 7
   },
   {
    "outlet": "economist.com",
    "fact": "high",
    "fact_ordinal": 2,
-   "reliability": 0.4939,
-   "n_articles": 51
+   "reliability": 0.5,
+   "n_articles": 96
   },
   {
-   "outlet": "christianpost.com",
-   "fact": "mixed",
-   "fact_ordinal": 1,
-   "reliability": 0.4924,
-   "n_articles": 147
-  },
-  {
-   "outlet": "uproxx.com",
+   "outlet": "bdnews24.com",
    "fact": "high",
    "fact_ordinal": 2,
-   "reliability": 0.4915,
-   "n_articles": 203
+   "reliability": 0.5,
+   "n_articles": 127
   },
   {
-   "outlet": "csmonitor.com",
+   "outlet": "wsws.org",
    "fact": "high",
    "fact_ordinal": 2,
-   "reliability": 0.4908,
-   "n_articles": 300
+   "reliability": 0.5,
+   "n_articles": 33
   },
   {
-   "outlet": "marketwatch.com",
+   "outlet": "heraldtribune.com",
    "fact": "high",
    "fact_ordinal": 2,
-   "reliability": 0.4897,
-   "n_articles": 816
+   "reliability": 0.5,
+   "n_articles": 65
   },
   {
-   "outlet": "washingtonexaminer.com",
+   "outlet": "makeuseof.com",
    "fact": "high",
    "fact_ordinal": 2,
-   "reliability": 0.4886,
-   "n_articles": 87
+   "reliability": 0.5,
+   "n_articles": 26
   },
   {
-   "outlet": "thedailybeast.com",
+   "outlet": "gizmodo.com",
    "fact": "high",
    "fact_ordinal": 2,
-   "reliability": 0.4886,
-   "n_articles": 262
+   "reliability": 0.5,
+   "n_articles": 181
   },
   {
-   "outlet": "indiatoday.intoday.in",
+   "outlet": "deadspin.com",
    "fact": "high",
    "fact_ordinal": 2,
-   "reliability": 0.4877,
-   "n_articles": 156
+   "reliability": 0.5,
+   "n_articles": 11
   },
   {
-   "outlet": "news24.com",
+   "outlet": "nowtoronto.com",
    "fact": "high",
    "fact_ordinal": 2,
-   "reliability": 0.486,
-   "n_articles": 118
-  },
-  {
-   "outlet": "theroot.com",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.4858,
-   "n_articles": 49
-  },
-  {
-   "outlet": "newrepublic.com",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.4846,
-   "n_articles": 41
-  },
-  {
-   "outlet": "firstpost.com",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.4842,
-   "n_articles": 116
-  },
-  {
-   "outlet": "afr.com",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.4841,
-   "n_articles": 95
-  },
-  {
-   "outlet": "mediaite.com",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.4832,
-   "n_articles": 115
-  },
-  {
-   "outlet": "idahostatesman.com",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.4831,
-   "n_articles": 27
-  },
-  {
-   "outlet": "reuters.com",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.4826,
-   "n_articles": 733
-  },
-  {
-   "outlet": "motherjones.com",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.4826,
-   "n_articles": 43
-  },
-  {
-   "outlet": "mlive.com",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.4784,
-   "n_articles": 143
-  },
-  {
-   "outlet": "theblaze.com",
-   "fact": "mixed",
-   "fact_ordinal": 1,
-   "reliability": 0.4779,
-   "n_articles": 124
-  },
-  {
-   "outlet": "upi.com",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.4761,
-   "n_articles": 471
-  },
-  {
-   "outlet": "themarysue.com",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.4756,
-   "n_articles": 70
-  },
-  {
-   "outlet": "salon.com",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.4741,
-   "n_articles": 188
-  },
-  {
-   "outlet": "i24news.tv",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.4721,
-   "n_articles": 20
-  },
-  {
-   "outlet": "bangkokpost.com",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.472,
-   "n_articles": 153
+   "reliability": 0.5,
+   "n_articles": 16
   },
   {
    "outlet": "takepart.com",
    "fact": "high",
    "fact_ordinal": 2,
-   "reliability": 0.4699,
-   "n_articles": 23
+   "reliability": 0.5,
+   "n_articles": 45
   },
   {
-   "outlet": "boingboing.net",
-   "fact": "high",
-   "fact_ordinal": 2,
-   "reliability": 0.4681,
-   "n_articles": 48
-  },
-  {
-   "outlet": "express.co.uk",
+   "outlet": "newshounds.us",
    "fact": "mixed",
    "fact_ordinal": 1,
-   "reliability": 0.4653,
-   "n_articles": 276
+   "reliability": 0.5,
+   "n_articles": 5
   },
   {
-   "outlet": "pjmedia.com",
-   "fact": "mixed",
-   "fact_ordinal": 1,
-   "reliability": 0.4552,
-   "n_articles": 36
-  },
-  {
-   "outlet": "nextgov.com",
+   "outlet": "phnompenhpost.com",
    "fact": "high",
    "fact_ordinal": 2,
-   "reliability": 0.4536,
-   "n_articles": 59
+   "reliability": 0.5,
+   "n_articles": 5
   },
   {
-   "outlet": "truthdig.com",
+   "outlet": "stripes.com",
    "fact": "high",
    "fact_ordinal": 2,
-   "reliability": 0.4533,
-   "n_articles": 23
+   "reliability": 0.5,
+   "n_articles": 19
   },
   {
-   "outlet": "westernjournalism.com",
+   "outlet": "americanthinker.com",
    "fact": "mixed",
    "fact_ordinal": 1,
-   "reliability": 0.4526,
+   "reliability": 0.5,
+   "n_articles": 46
+  },
+  {
+   "outlet": "atimes.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.5,
+   "n_articles": 7
+  },
+  {
+   "outlet": "humanevents.com",
+   "fact": "mixed",
+   "fact_ordinal": 1,
+   "reliability": 0.5,
+   "n_articles": 24
+  },
+  {
+   "outlet": "concordmonitor.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.5,
+   "n_articles": 52
+  },
+  {
+   "outlet": "mediamatters.org",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.5,
    "n_articles": 19
   },
   {
    "outlet": "democracynow.org",
    "fact": "high",
    "fact_ordinal": 2,
-   "reliability": 0.4188,
-   "n_articles": 13
+   "reliability": 0.5,
+   "n_articles": 30
+  },
+  {
+   "outlet": "goerie.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.5,
+   "n_articles": 174
+  },
+  {
+   "outlet": "powerlineblog.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.5,
+   "n_articles": 16
+  },
+  {
+   "outlet": "rferl.org",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.5,
+   "n_articles": 37
+  },
+  {
+   "outlet": "onenewsnow.com",
+   "fact": "mixed",
+   "fact_ordinal": 1,
+   "reliability": 0.5,
+   "n_articles": 15
+  },
+  {
+   "outlet": "theroot.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.5,
+   "n_articles": 89
+  },
+  {
+   "outlet": "knoxnews.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.5,
+   "n_articles": 41
+  },
+  {
+   "outlet": "spiked-online.com",
+   "fact": "mixed",
+   "fact_ordinal": 1,
+   "reliability": 0.5,
+   "n_articles": 6
+  },
+  {
+   "outlet": "leftfootforward.org",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.5,
+   "n_articles": 5
+  },
+  {
+   "outlet": "whitehouse.gov",
+   "fact": "mixed",
+   "fact_ordinal": 1,
+   "reliability": 0.5,
+   "n_articles": 9
+  },
+  {
+   "outlet": "lifenews.com",
+   "fact": "mixed",
+   "fact_ordinal": 1,
+   "reliability": 0.5,
+   "n_articles": 30
   },
   {
    "outlet": "patriotpost.us",
    "fact": "mixed",
    "fact_ordinal": 1,
-   "reliability": 0.4077,
-   "n_articles": 20
+   "reliability": 0.5,
+   "n_articles": 30
   },
   {
-   "outlet": "courthousenews.com",
+   "outlet": "thenewamerican.com",
+   "fact": "mixed",
+   "fact_ordinal": 1,
+   "reliability": 0.5,
+   "n_articles": 16
+  },
+  {
+   "outlet": "frontpagemag.com",
+   "fact": "low",
+   "fact_ordinal": 0,
+   "reliability": 0.5,
+   "n_articles": 6
+  },
+  {
+   "outlet": "gopusa.com",
+   "fact": "mixed",
+   "fact_ordinal": 1,
+   "reliability": 0.5,
+   "n_articles": 16
+  },
+  {
+   "outlet": "canadafreepress.com",
+   "fact": "low",
+   "fact_ordinal": 0,
+   "reliability": 0.5,
+   "n_articles": 43
+  },
+  {
+   "outlet": "thesun.co.uk",
+   "fact": "mixed",
+   "fact_ordinal": 1,
+   "reliability": 0.5,
+   "n_articles": 11
+  },
+  {
+   "outlet": "aina.org",
+   "fact": "mixed",
+   "fact_ordinal": 1,
+   "reliability": 0.5,
+   "n_articles": 5
+  },
+  {
+   "outlet": "ny1.com",
    "fact": "high",
    "fact_ordinal": 2,
-   "reliability": 0.3966,
+   "reliability": 0.5,
+   "n_articles": 42
+  },
+  {
+   "outlet": "consumerreports.org",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.5,
+   "n_articles": 38
+  },
+  {
+   "outlet": "renewamerica.com",
+   "fact": "low",
+   "fact_ordinal": 0,
+   "reliability": 0.5,
+   "n_articles": 10
+  },
+  {
+   "outlet": "ft.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.5,
+   "n_articles": 29
+  },
+  {
+   "outlet": "gq.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.5,
+   "n_articles": 33
+  },
+  {
+   "outlet": "truth-out.org",
+   "fact": "mixed",
+   "fact_ordinal": 1,
+   "reliability": 0.5,
+   "n_articles": 23
+  },
+  {
+   "outlet": "baxterbulletin.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.5,
+   "n_articles": 10
+  },
+  {
+   "outlet": "ammoland.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.5,
+   "n_articles": 7
+  },
+  {
+   "outlet": "gallup.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.5,
+   "n_articles": 8
+  },
+  {
+   "outlet": "pewresearch.org",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.5,
+   "n_articles": 13
+  },
+  {
+   "outlet": "prospect.org",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.5,
+   "n_articles": 8
+  },
+  {
+   "outlet": "miaminewtimes.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.5,
+   "n_articles": 10
+  },
+  {
+   "outlet": "newbernsj.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.5,
+   "n_articles": 5
+  },
+  {
+   "outlet": "inthesetimes.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.5,
+   "n_articles": 13
+  },
+  {
+   "outlet": "healthcarefinancenews.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.5,
+   "n_articles": 5
+  },
+  {
+   "outlet": "morningstaronline.co.uk",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.5,
+   "n_articles": 19
+  },
+  {
+   "outlet": "rabble.ca",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.5,
+   "n_articles": 13
+  },
+  {
+   "outlet": "dallasvoice.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.5,
+   "n_articles": 16
+  },
+  {
+   "outlet": "dailysabah.com",
+   "fact": "mixed",
+   "fact_ordinal": 1,
+   "reliability": 0.5,
+   "n_articles": 116
+  },
+  {
+   "outlet": "countercurrents.org",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.5,
+   "n_articles": 9
+  },
+  {
+   "outlet": "westernjournalism.com",
+   "fact": "mixed",
+   "fact_ordinal": 1,
+   "reliability": 0.5,
+   "n_articles": 33
+  },
+  {
+   "outlet": "janes.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.5,
+   "n_articles": 7
+  },
+  {
+   "outlet": "msmagazine.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.5,
+   "n_articles": 5
+  },
+  {
+   "outlet": "desmogblog.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.5,
+   "n_articles": 7
+  },
+  {
+   "outlet": "timesofsandiego.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.5,
+   "n_articles": 28
+  },
+  {
+   "outlet": "jta.org",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.5,
+   "n_articles": 6
+  },
+  {
+   "outlet": "dailynorthwestern.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.5,
+   "n_articles": 7
+  },
+  {
+   "outlet": "investopedia.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.5,
+   "n_articles": 7
+  },
+  {
+   "outlet": "foreignpolicy.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.5,
+   "n_articles": 10
+  },
+  {
+   "outlet": "federaltimes.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.5,
+   "n_articles": 5
+  },
+  {
+   "outlet": "dailydot.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.5,
+   "n_articles": 7
+  },
+  {
+   "outlet": "kff.org",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.5,
+   "n_articles": 5
+  },
+  {
+   "outlet": "mywebtimes.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.5,
+   "n_articles": 8
+  },
+  {
+   "outlet": "scotusblog.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.5,
+   "n_articles": 11
+  },
+  {
+   "outlet": "commentarymagazine.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.5,
+   "n_articles": 9
+  },
+  {
+   "outlet": "rappler.com",
+   "fact": "mixed",
+   "fact_ordinal": 1,
+   "reliability": 0.5,
+   "n_articles": 301
+  },
+  {
+   "outlet": "indiatoday.intoday.in",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.4999,
+   "n_articles": 294
+  },
+  {
+   "outlet": "heraldsun.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.4996,
    "n_articles": 12
+  },
+  {
+   "outlet": "govexec.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.4985,
+   "n_articles": 27
+  },
+  {
+   "outlet": "thenewcivilrightsmovement.com",
+   "fact": "mixed",
+   "fact_ordinal": 1,
+   "reliability": 0.4975,
+   "n_articles": 15
+  },
+  {
+   "outlet": "counterpunch.org",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.4975,
+   "n_articles": 6
+  },
+  {
+   "outlet": "abqjournal.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.4972,
+   "n_articles": 151
+  },
+  {
+   "outlet": "slate.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.4971,
+   "n_articles": 521
+  },
+  {
+   "outlet": "aninews.in",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.4966,
+   "n_articles": 124
+  },
+  {
+   "outlet": "digitaljournal.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.4941,
+   "n_articles": 538
+  },
+  {
+   "outlet": "csmonitor.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.494,
+   "n_articles": 550
+  },
+  {
+   "outlet": "uproxx.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.4934,
+   "n_articles": 390
+  },
+  {
+   "outlet": "reuters.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.4928,
+   "n_articles": 1349
+  },
+  {
+   "outlet": "jezebel.com",
+   "fact": "mixed",
+   "fact_ordinal": 1,
+   "reliability": 0.4923,
+   "n_articles": 367
+  },
+  {
+   "outlet": "mediaite.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.4913,
+   "n_articles": 216
+  },
+  {
+   "outlet": "mashable.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.4908,
+   "n_articles": 755
+  },
+  {
+   "outlet": "indianexpress.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.4907,
+   "n_articles": 285
+  },
+  {
+   "outlet": "spectator.org",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.4901,
+   "n_articles": 27
+  },
+  {
+   "outlet": "nationaljournal.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.49,
+   "n_articles": 119
+  },
+  {
+   "outlet": "freebeacon.com",
+   "fact": "mixed",
+   "fact_ordinal": 1,
+   "reliability": 0.4887,
+   "n_articles": 42
+  },
+  {
+   "outlet": "themarysue.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.4864,
+   "n_articles": 134
+  },
+  {
+   "outlet": "theconversation.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.4864,
+   "n_articles": 99
+  },
+  {
+   "outlet": "observer.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.4864,
+   "n_articles": 76
+  },
+  {
+   "outlet": "nextgov.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.4841,
+   "n_articles": 99
+  },
+  {
+   "outlet": "thinkprogress.org",
+   "fact": "mixed",
+   "fact_ordinal": 1,
+   "reliability": 0.4828,
+   "n_articles": 138
+  },
+  {
+   "outlet": "thenews.com.pk",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.4825,
+   "n_articles": 119
+  },
+  {
+   "outlet": "patheos.com",
+   "fact": "mixed",
+   "fact_ordinal": 1,
+   "reliability": 0.4806,
+   "n_articles": 87
   },
   {
    "outlet": "bizpacreview.com",
    "fact": "mixed",
    "fact_ordinal": 1,
-   "reliability": 0.3906,
-   "n_articles": 22
+   "reliability": 0.4803,
+   "n_articles": 47
+  },
+  {
+   "outlet": "japantimes.co.jp",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.4801,
+   "n_articles": 313
+  },
+  {
+   "outlet": "firstpost.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.4789,
+   "n_articles": 193
+  },
+  {
+   "outlet": "thejournal.ie",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.4783,
+   "n_articles": 84
+  },
+  {
+   "outlet": "cosmopolitan.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.4776,
+   "n_articles": 101
+  },
+  {
+   "outlet": "villagevoice.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.4771,
+   "n_articles": 20
+  },
+  {
+   "outlet": "guampdn.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.4767,
+   "n_articles": 21
+  },
+  {
+   "outlet": "recode.net",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.4764,
+   "n_articles": 366
+  },
+  {
+   "outlet": "thedailybeast.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.4757,
+   "n_articles": 465
+  },
+  {
+   "outlet": "en.mercopress.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.4748,
+   "n_articles": 37
+  },
+  {
+   "outlet": "msnbc.com",
+   "fact": "mixed",
+   "fact_ordinal": 1,
+   "reliability": 0.4726,
+   "n_articles": 105
+  },
+  {
+   "outlet": "vanityfair.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.4716,
+   "n_articles": 47
+  },
+  {
+   "outlet": "pinknews.co.uk",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.471,
+   "n_articles": 68
+  },
+  {
+   "outlet": "boingboing.net",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.4686,
+   "n_articles": 90
+  },
+  {
+   "outlet": "theday.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.4684,
+   "n_articles": 135
+  },
+  {
+   "outlet": "queerty.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.465,
+   "n_articles": 43
+  },
+  {
+   "outlet": "salon.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.4623,
+   "n_articles": 343
+  },
+  {
+   "outlet": "thejakartapost.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.4615,
+   "n_articles": 60
+  },
+  {
+   "outlet": "pjmedia.com",
+   "fact": "mixed",
+   "fact_ordinal": 1,
+   "reliability": 0.4572,
+   "n_articles": 62
+  },
+  {
+   "outlet": "i24news.tv",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.451,
+   "n_articles": 31
+  },
+  {
+   "outlet": "personalliberty.com",
+   "fact": "low",
+   "fact_ordinal": 0,
+   "reliability": 0.4463,
+   "n_articles": 55
+  },
+  {
+   "outlet": "newrepublic.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.4352,
+   "n_articles": 70
+  },
+  {
+   "outlet": "motherjones.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.4239,
+   "n_articles": 72
   },
   {
    "outlet": "poynter.org",
    "fact": "high",
    "fact_ordinal": 2,
-   "reliability": 0.3804,
-   "n_articles": 12
+   "reliability": 0.4171,
+   "n_articles": 22
+  },
+  {
+   "outlet": "legalinsurrection.com",
+   "fact": "mixed",
+   "fact_ordinal": 1,
+   "reliability": 0.4148,
+   "n_articles": 11
+  },
+  {
+   "outlet": "courthousenews.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.3505,
+   "n_articles": 24
+  },
+  {
+   "outlet": "dailysignal.com",
+   "fact": "mixed",
+   "fact_ordinal": 1,
+   "reliability": 0.2914,
+   "n_articles": 14
+  },
+  {
+   "outlet": "noozhawk.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.2535,
+   "n_articles": 5
+  },
+  {
+   "outlet": "weeklystandard.com",
+   "fact": "high",
+   "fact_ordinal": 2,
+   "reliability": 0.2133,
+   "n_articles": 22
   }
  ],
  "e6_curve": [
@@ -1305,27 +2614,27 @@
   },
   {
    "budget": 400,
-   "auc": 0.15
+   "auc": 0.0
   },
   {
    "budget": 800,
-   "auc": 0.2167
+   "auc": 0.0
   },
   {
    "budget": 1200,
-   "auc": 0.6667
+   "auc": 0.0333
   },
   {
    "budget": 1600,
-   "auc": 0.6667
+   "auc": 0.0833
   },
   {
    "budget": 2000,
-   "auc": 0.7
+   "auc": 0.1167
   },
   {
    "budget": 2500,
-   "auc": 0.7333
+   "auc": 0.1167
   }
  ],
  "e5_heatmap": {
@@ -1467,17 +2776,17 @@
   ]
  },
  "e4_uci": {
-  "spearman_fact": -0.1,
+  "spearman_fact": -0.09,
   "fact_ci": [
-   -0.24,
+   -0.23,
    0.05
   ],
-  "spearman_bias_abs": 0.02,
+  "spearman_bias_abs": 0.0,
   "bias_ci": [
-   -0.12,
-   0.17
+   -0.14,
+   0.13
   ],
-  "n_outlets": 176,
+  "n_outlets": 207,
   "n_events": 7202
  }
 }
