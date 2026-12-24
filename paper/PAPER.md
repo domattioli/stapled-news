@@ -139,11 +139,11 @@ cannot reorder them — there is no information in the data to do so [2, 8].
 2,531-domain corpus (341 outlets participating after an alignment upgrade described
 below), outlet consensus-agreement correlates *negatively* with held-out fact-checker
 labels: ρ = −0.16 (p = 0.003), but the two groups barely separate: AUC = 0.44, where 0.5
-is chance. Of the 341 outlets, 298 keep the starting value of 0.5, so 70% of the compared
-pairs are ties, which count one half. Domains carrying mostly-fabricated stories obtain
-higher consensus-agreement because fabricated celebrity stories are heavily co-covered —
-popularity masquerades as corroboration. This is the organic counterpart of E3's designed
-inversion.
+is chance. Of the 341 outlets, 298 share the same reliability value, 0.5, so 70% of the
+compared pairs are ties, which count one half. Domains carrying mostly-fabricated stories
+obtain higher consensus-agreement because fabricated celebrity stories are heavily
+co-covered — popularity masquerades as corroboration. This is the organic counterpart of
+E3's designed inversion.
 
 **E4 — consensus-agreement does not track outlet factuality, and the null is precise.**
 Two estimates at increasing statistical power agree. On FakeNewsNet, the MBFC factuality
