@@ -64,7 +64,7 @@
     "auc_dedup_on": 0.0,
     "real_rank_dedup_on": 7,
     "mean_reliability_dedup_on": 0.650416040428513,
-    "inversion_flag": false,
+    "inversion_flag": true,
     "n_events_used": 2941,
     "n_outlets": 7,
     "auc_dedup_off": 0.0
@@ -78,7 +78,7 @@
     "n_events_used": 318,
     "spearman_rho": -0.1586816121530916,
     "spearman_pval": 0.0033020686888971676,
-    "auc_mostly_fake": 0.08816837315130831
+    "auc_mostly_fake": 0.439419795221843
    },
    "git_sha": "23063403e111b071afbc5659185f085ced94a903",
    "timestamp": "2026-06-12T00:50:48.373770+00:00"

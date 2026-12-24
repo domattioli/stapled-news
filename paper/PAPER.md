@@ -14,23 +14,24 @@ coverage of consensus claims (sensitivity) and propagation of non-consensus clai
 HTTP-Range streaming ingestion layer. On synthetic corpora the estimator recovers planted
 outlet parameters (Spearman ρ ≈ 0.88). We then characterize its central failure mode,
 *majority-capture*: because the Dawid-Skene likelihood [2] is invariant under joint
-relabeling of the latent state and rater parameters, unsupervised inference can only equate
-"reliability" with majority agreement. We exhibit this empirically three ways: a syndication
-sweep in which un-deduplicated wire copies drive recovery from ρ = 0.82 to ρ = −0.87;
-a real-corpus run (ISOT, 42,681 articles) in which the only real outlet ranks last among
-seven (AUC = 0.0); and an in-the-wild replication on FakeNewsNet (2,531 publisher domains)
-where outlets carrying mostly-fabricated stories obtain significantly *higher*
-consensus-agreement (ρ = −0.16, p = 0.003; AUC = 0.09). On mainstream coverage the same
-estimand is orthogonal to factuality rather than inverted: across 149 MBFC-rated
-publishers in the UCI News Aggregator corpus (228,257 headlines; ground-truth story
-clusters), the factuality correlation is a precise null (ρ = −0.009, CI [−0.17, 0.15]).
-Deduplicated fractional voting repairs the syndication pathway specifically
-(recovery stays at ρ ≈ 0.82–0.84 across 20× duplication) but cannot repair unreliable
-majorities — and neither, cheaply, can anchoring: on ISOT, posterior-clamping anchors on
-externally verified events (10-seed averaged) leave the ranking inverted below 100
-anchored events (3.4% of 2,941, AUC 0.0) and lift separation to only AUC 0.73 even at 85%
-coverage, never reaching full recovery. We argue the estimand should be named what it is
-— consensus, truth-calibrated only weakly and at high cost where anchor coverage fights
+relabeling of the latent state and rater parameters, unsupervised inference can only
+equate "reliability" with majority agreement. We exhibit this empirically three ways: a
+syndication sweep in which un-deduplicated wire copies drive recovery from ρ = 0.82 to ρ =
+−0.87; a real-corpus run (ISOT, 42,681 articles) in which the only real outlet ranks last
+among seven (AUC = 0.0); and an in-the-wild replication on FakeNewsNet (2,531 publisher
+domains) where outlets carrying mostly-fabricated stories obtain significantly *higher*
+consensus-agreement (ρ = −0.16, p = 0.003), although the two groups barely separate (AUC =
+0.44, chance = 0.5). On mainstream coverage the same estimand is orthogonal to factuality
+rather than inverted: across 149 MBFC-rated publishers in the UCI News Aggregator corpus
+(228,257 headlines; ground-truth story clusters), the factuality correlation is a precise
+null (ρ = −0.009, CI [−0.17, 0.15]). Deduplicated fractional voting repairs the
+syndication pathway for exact copies (recovery stays at ρ = 0.78–0.84 across 20×
+duplication) but not for lightly perturbed copies (ρ = −0.69 at 20×), and it cannot repair
+unreliable majorities — and neither, cheaply, can anchoring: on ISOT, posterior-clamping
+anchors on externally verified events (10-seed averaged) leave the ranking inverted below
+100 anchored events (3.4% of 2,941, AUC 0.0) and lift separation to only AUC 0.73 even at
+85% coverage, never reaching full recovery. We argue the estimand should be named what it
+is — consensus, truth-calibrated only weakly and at high cost where anchor coverage fights
 the echo — and position the method as an omission-auditing tool rather than a truth
 detector.
 
@@ -118,13 +119,15 @@ certainty-weighted majority 0.87, plain majority 0.71). Online ≈ batch confirm
 streaming approximation costs little; both beat majority voting, consistent with the
 crowdsourcing literature [8, 9].
 
-**E2 — syndication is an inversion machine, and dedup voting fixes exactly that.** With
-dedup off, recovery degrades monotonically with duplicate multiplicity: ρ = 0.82 (m=1),
-0.73 (m=2), 0.31 (m=10), **−0.87 (m=20)** — at high multiplicity the model ranks outlets
-*backwards*, having adopted the echoed unreliable wire account as consensus. With
-dedup voting on, recovery is flat (0.78–0.84) across the entire sweep.
-Perturbed near-duplicates behave like exact copies. This isolates one mechanism of
-majority-capture — manufactured majorities — and shows it is fully repairable from data.
+**E2 — syndication is an inversion machine, and dedup voting fixes it for exact copies.**
+With dedup off, recovery degrades monotonically with duplicate multiplicity: ρ = 0.82
+(m=1), 0.73 (m=2), 0.31 (m=10), **−0.87 (m=20)** — at high multiplicity the model ranks
+outlets *backwards*, having adopted the echoed unreliable wire account as consensus. With
+dedup voting on, recovery from exact copies is flat (0.78–0.84) across the entire sweep.
+Lightly perturbed copies are not repaired: with dedup voting on, recovery still falls to
+0.51 (m=10) and **−0.69 (m=20)**. This isolates one mechanism of majority-capture —
+manufactured majorities — and shows that it is repairable from data only as far as the
+copies are recognized as copies.
 
 **E3 — an unreliable true majority is not repairable.** On ISOT, where six synthetic
 sources structurally outnumber one real outlet, Reuters ranks 7/7 by estimated
@@ -135,10 +138,12 @@ cannot reorder them — there is no information in the data to do so [2, 8].
 **E3b — inversion replicates in the wild, significantly.** On FakeNewsNet's natural
 2,531-domain corpus (341 outlets participating after an alignment upgrade described
 below), outlet consensus-agreement correlates *negatively* with held-out fact-checker
-labels: ρ = −0.16 (p = 0.003), binary separation AUC = 0.09. Domains carrying
-mostly-fabricated stories obtain higher consensus-agreement because fabricated celebrity
-stories are heavily co-covered — popularity masquerades as corroboration. This is the
-organic counterpart of E3's designed inversion.
+labels: ρ = −0.16 (p = 0.003), but the two groups barely separate: AUC = 0.44, where 0.5
+is chance. Of the 341 outlets, 298 keep the starting value of 0.5, so 70% of the compared
+pairs are ties, which count one half. Domains carrying mostly-fabricated stories obtain
+higher consensus-agreement because fabricated celebrity stories are heavily co-covered —
+popularity masquerades as corroboration. This is the organic counterpart of E3's designed
+inversion.
 
 **E4 — consensus-agreement does not track outlet factuality, and the null is precise.**
 Two estimates at increasing statistical power agree. On FakeNewsNet, the MBFC factuality
@@ -166,11 +171,11 @@ anchors derived from externally verified events were applied at budgets k ∈ {0
 800, 1,200, 1,600, 2,000, 2,500} of 2,941 multi-outlet events, each averaged over 10
 independent anchor draws (the per-draw result is noisy: which events are anchored matters
 as much as how many). Mean separation is flat at AUC 0.0 through k = 100 (3.4%), rises to
-0.15 at k = 400, 0.22 at k = 800, 0.67 at k = 1,200 (41%), and plateaus at 0.73 by
-k = 2,500 (85%) — the real outlet climbs from rank 7 of 7 to rank 2 but never to first,
-and full separation (AUC 1.0) is reached at no budget tested. Sparse anchoring, the
-standard prescription, does not repair an echo-dominated majority, and even near-complete
-anchoring only partially does.
+0.15 at k = 400, 0.22 at k = 800, 0.67 at k = 1,200 (41%), and plateaus at 0.73 by k =
+2,500 (85%) — the real outlet climbs from rank 7 of 7 to a mean rank of 2.8 at k = 2,000
+and 2.6 at k = 2,500, but never to a mean rank of 1, and full separation (AUC 1.0) is
+reached at no budget tested. Sparse anchoring, the standard prescription, does not repair
+an echo-dominated majority, and even near-complete anchoring only partially does.
 
 **E5 — the omission channel recovers editorial structure with no labels.** The same fitted
 model exposes coverage, not just reliability: for each outlet and each UCI topic category,
@@ -189,34 +194,34 @@ what its peers corroborate."
 **What the parameters mean.** Without an external anchor, the fitted "reliability" is
 agreement-with-consensus, definitionally — the labeling symmetry of the likelihood admits
 no other reading [2, 8]. The three inversions are not bugs but the theorem manifesting:
-E2's manufactured majorities, E3's designed unreliable majority, E3b's organic and
-statistically significant one.
-Knowledge-Based Trust faced the same issue and anchored against a knowledge base [7];
-crowdsourcing systems anchor with gold questions [9]. The honest unsupervised deliverable
-is therefore *consensus structure*: which outlets systematically omit claims the rest of
-the field corroborates (the sensitivity channel), and which propagate claims nobody else
-carries. That omission-auditing use is real, label-free, and to our knowledge not served
-by the supervised outlet-classification line [10, 13].
+E2's manufactured majorities, E3's designed unreliable majority, E3b's organic one, which
+is statistically significant but weak. Knowledge-Based Trust faced the same issue and
+anchored against a knowledge base [7]; crowdsourcing systems anchor with gold questions
+[9]. The honest unsupervised deliverable is therefore *consensus structure*: which outlets
+systematically omit claims the rest of the field corroborates (the sensitivity channel),
+and which propagate claims nobody else carries. That omission-auditing use is real,
+label-free, and to our knowledge not served by the supervised outlet-classification line
+[10, 13].
 
 **The repair hierarchy, with measured costs.** Correlated raters (syndication) are
-repairable from data alone — near-duplicate detection plus fractional voting, the E2
-result — and should be standard in any news application of rater models, given documented
-wire dependence in modern newsrooms [14]. Unreliable majorities are repairable only with
-anchors, and E6 measures what that costs (10-seed averaged): clamping posteriors on
-externally verified events restored nothing below k = 100 of 2,941 multi-outlet events
-(AUC 0.0), reached AUC 0.67 only at k = 1,200 (41%), and plateaued at 0.73 by k = 2,500
-(85%) without ever achieving full separation. The mechanism is plain: anchors fix the
-events they touch, but a 6:1 echo bloc continues to majority-capture every unanchored
-event, keeping its parameters inflated. Anchoring is therefore not the cheap
+repairable from data alone when the copies are exact — near-duplicate detection plus
+fractional voting, the E2 result. Lightly perturbed copies still invert the ranking at 20×
+duplication. The correction should be standard in any news application of rater models,
+given documented wire dependence in modern newsrooms [14]. Unreliable majorities are
+repairable only with anchors, and E6 measures what that costs (10-seed averaged): clamping
+posteriors on externally verified events restored nothing below k = 100 of 2,941
+multi-outlet events (AUC 0.0), reached AUC 0.67 only at k = 1,200 (41%), and plateaued at
+0.73 by k = 2,500 (85%) without ever achieving full separation. The mechanism is plain:
+anchors fix the events they touch, but a 6:1 echo bloc continues to majority-capture every
+unanchored event, keeping its parameters inflated. Anchoring is therefore not the cheap
 symmetry-breaker the truth-discovery literature implicitly assumes [7, 9] — its cost
 scales with the dominance of the unreliable bloc, is highest exactly where it is needed
-most, and even at 85% coverage leaves the real outlet at rank 2 of 7. Gold-question
-budgets calibrated on honest-majority crowds [9] do not transfer to adversarial-majority
-media ecosystems.
-Extraction fidelity is the third, mundane, binding constraint: E4 is null not because the
-model is wrong but because lexical claim-matching on short titles starves it of
-corroboration structure — precisely the gap between voxels (free correspondence) and
-claims (correspondence must be inferred).
+most, and even at 85% coverage leaves the real outlet at a mean rank of 2.6 of 7.
+Gold-question budgets calibrated on honest-majority crowds [9] do not transfer to
+adversarial-majority media ecosystems. Extraction fidelity is the third, mundane, binding
+constraint: E4 is null not because the model is wrong but because lexical claim-matching
+on short titles starves it of corroboration structure — precisely the gap between voxels
+(free correspondence) and claims (correspondence must be inferred).
 
 **Relation to prior work.** Against supervised outlet profiling [10, 13] we trade
 accuracy on rated outlets for coverage of unrated ones and independence from rating
@@ -237,14 +242,14 @@ consensus-relative by construction.
 
 STAPLE transfers to news mechanically but not semantically: the EM machinery recovers
 rater structure wherever conditional independence and informative majorities hold, and
-measurably inverts wherever they fail. One failure mode (syndication) is fixable with a
-one-line change to vote counting; the other (unreliable majorities) is informationally
-unfixable without anchors and should be disclosed, not engineered around. Named honestly —
-consensus and omission measurement, truth-calibrated only where anchored — the framework
-is a cheap, streaming, interpretable instrument for a question supervised classifiers do
-not answer: *who leaves what out*. Each result in this paper reproduces from one seeded
-command against a manifest-logged artifact; the pipeline, corpora cursors, and figures
-are public in the project repository.
+measurably inverts wherever they fail. One failure mode (syndication by exact copies) is
+fixable with a one-line change to vote counting; the other (unreliable majorities) is
+informationally unfixable without anchors and should be disclosed, not engineered around.
+Named honestly — consensus and omission measurement, truth-calibrated only where anchored
+— the framework is a cheap, streaming, interpretable instrument for a question supervised
+classifiers do not answer: *who leaves what out*. Each result in this paper reproduces
+from one seeded command against a manifest-logged artifact; the pipeline, corpora cursors,
+and figures are public in the project repository.
 
 ---
 
