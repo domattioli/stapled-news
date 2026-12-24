@@ -1,0 +1,50 @@
+{"n": 0, "owner": "A", "file": "infer/em.py", "line": 242, "desc": "M-step sens uses wrong posterior", "res": "killed", "by": ["FAILED tests/integration/test_recovery.py::test_recovery_full_pipeline - Asse..."], "ntests": 5, "s": 3.3}
+{"n": 1, "owner": "A", "file": "infer/em.py", "line": 333, "desc": "likelihood swaps sens/spec", "res": "SURVIVED", "by": ["15 passed in 4.38s"], "ntests": 5, "s": 4.9}
+{"n": 2, "owner": "A", "file": "infer/em.py", "line": 338, "desc": "drop certainty temperature", "res": "killed", "by": ["FAILED tests/integration/test_recovery.py::test_recovery_full_pipeline - Asse..."], "ntests": 5, "s": 1.9}
+{"n": 3, "owner": "A", "file": "infer/em.py", "line": 313, "desc": "label flip formula wrong", "res": "SURVIVED", "by": ["15 passed in 2.36s"], "ntests": 5, "s": 2.8}
+{"n": 4, "owner": "A", "file": "infer/em.py", "line": 316, "desc": "label flip leaves posteriors", "res": "SURVIVED", "by": ["15 passed in 2.24s"], "ntests": 5, "s": 2.7}
+{"n": 5, "owner": "A", "file": "infer/em.py", "line": 449, "desc": "bias sign flip", "res": "SURVIVED", "by": ["15 passed in 1.92s"], "ntests": 5, "s": 2.3}
+{"n": 6, "owner": "A", "file": "infer/em.py", "line": 267, "desc": "prior from wrong state", "res": "killed", "by": ["FAILED tests/integration/test_degeneracy.py::test_score_fails_on_low_accuracy"], "ntests": 5, "s": 2.4}
+{"n": 7, "owner": "A", "file": "infer/em.py", "line": 95, "desc": "real run: drop NULL event filter", "res": "SURVIVED", "by": ["15 passed in 3.51s"], "ntests": 5, "s": 4.2}
+{"n": 8, "owner": "A", "file": "infer/em.py", "line": 121, "desc": "default certainty", "res": "SURVIVED", "by": ["15 passed in 2.18s"], "ntests": 5, "s": 2.6}
+{"n": 9, "owner": "A", "file": "infer/online_em.py", "line": 412, "desc": "step size sign", "res": "SURVIVED", "by": ["15 passed in 1.97s"], "ntests": 4, "s": 2.7}
+{"n": 10, "owner": "A", "file": "infer/online_em.py", "line": 288, "desc": "dedup vote weight dropped", "res": "killed", "by": ["FAILED tests/unit/test_dedup_voting.py::test_weight_cluster_split - Assertion..."], "ntests": 4, "s": 2.3}
+{"n": 11, "owner": "A", "file": "infer/online_em.py", "line": 513, "desc": "online bias sign", "res": "SURVIVED", "by": ["15 passed in 1.78s"], "ntests": 4, "s": 2.6}
+{"n": 12, "owner": "A", "file": "infer/online_em.py", "line": 341, "desc": "anchor clamp flipped (id path)", "res": "SURVIVED", "by": ["15 passed in 1.81s"], "ntests": 4, "s": 2.6}
+{"n": 13, "owner": "A", "file": "infer/online_em.py", "line": 373, "desc": "exp_fp uses wrong posterior", "res": "SURVIVED", "by": ["15 passed in 1.75s"], "ntests": 4, "s": 2.6}
+{"n": 14, "owner": "A", "file": "recover/score.py", "line": 78, "desc": "verdict and->or", "res": "SURVIVED", "by": ["6 passed in 1.89s"], "ntests": 2, "s": 2.4}
+{"n": 15, "owner": "A", "file": "recover/score.py", "line": 48, "desc": "accuracy inverted", "res": "killed", "by": ["FAILED tests/integration/test_degeneracy.py::test_score_fails_on_low_accuracy"], "ntests": 2, "s": 1.6}
+{"n": 16, "owner": "B", "file": "ingest/dedup.py", "line": 75, "desc": "simhash threshold loosened", "res": "killed", "by": ["FAILED tests/unit/test_e2_syndication.py::test_injection_creates_duplicates"], "ntests": 2, "s": 2.4}
+{"n": 17, "owner": "B", "file": "ingest/dedup.py", "line": 130, "desc": "simhash majority inverted", "res": "SURVIVED", "by": ["6 passed in 3.11s"], "ntests": 2, "s": 4.0}
+{"n": 18, "owner": "B", "file": "ingest/ncd_dedup.py", "line": 234, "desc": "cluster id offset dropped", "res": "killed", "by": ["FAILED tests/unit/test_ncd_dedup.py::test_cluster_ids_do_not_collide - assert..."], "ntests": 1, "s": 2.1}
+{"n": 19, "owner": "B", "file": "ingest/us_headlines.py", "line": 155, "desc": "min outlet articles off by one", "res": "killed", "by": ["FAILED tests/unit/test_us_headlines.py::test_load_basic - assert 0 == 4"], "ntests": 1, "s": 0.4}
+{"n": 20, "owner": "B", "file": "ingest/us_headlines.py", "line": 67, "desc": "negation never detected", "res": "killed", "by": ["FAILED tests/unit/test_us_headlines.py::test_load_basic - AssertionError: ass..."], "ntests": 1, "s": 0.3}
+{"n": 21, "owner": "B", "file": "ingest/stream.py", "line": 205, "desc": "cursor done on partial read", "res": "SURVIVED", "by": ["23 passed in 2.17s"], "ntests": 4, "s": 2.9}
+{"n": 22, "owner": "B", "file": "ingest/stream.py", "line": 197, "desc": "malformed gate removed", "res": "killed", "by": ["FAILED tests/unit/test_stream.py::test_iter_remote_lines_malformed_rate_threshold"], "ntests": 4, "s": 6.9}
+{"n": 23, "owner": "B", "file": "ingest/stream.py", "line": 159, "desc": "mid-stream offset not advanced", "res": "SURVIVED", "by": ["23 passed in 4.10s"], "ntests": 4, "s": 5.9}
+{"n": 24, "owner": "B", "file": "ingest/fakenewsnet.py", "line": 144, "desc": "limit off by one", "res": "SURVIVED", "by": ["4 passed in 0.16s"], "ntests": 1, "s": 0.7}
+{"n": 25, "owner": "B", "file": "ingest/csv_loader.py", "line": 94, "desc": "short text filter dropped (true.csv)", "res": "killed", "by": ["FAILED tests/unit/test_csv_loader.py::test_load_isot_skip_short - assert 2 == 1"], "ntests": 1, "s": 0.6}
+{"n": 26, "owner": "C", "file": "align/cluster.py", "line": 90, "desc": "similarity comparison flipped", "res": "SURVIVED", "by": ["2 passed in 1.89s"], "ntests": 1, "s": 2.8}
+{"n": 27, "owner": "C", "file": "align/cluster.py", "line": 114, "desc": "min_outlets filter dropped", "res": "SURVIVED", "by": ["2 passed in 1.73s"], "ntests": 1, "s": 2.9}
+{"n": 28, "owner": "C", "file": "align/embed_align.py", "line": 258, "desc": "disjoint entity guard dropped", "res": "SURVIVED", "by": ["9 passed in 1.22s"], "ntests": 1, "s": 1.8}
+{"n": 29, "owner": "C", "file": "align/embed_align.py", "line": 160, "desc": "block cap inverted", "res": "SURVIVED", "by": ["9 passed in 1.26s"], "ntests": 1, "s": 1.8}
+{"n": 30, "owner": "C", "file": "infer/align_incremental.py", "line": 103, "desc": "incremental join inverted", "res": "SURVIVED", "by": ["9 passed in 2.76s"], "ntests": 2, "s": 3.6}
+{"n": 31, "owner": "C", "file": "gates.py", "line": 54, "desc": "corroboration threshold", "res": "killed", "by": ["FAILED tests/integration/test_degeneracy.py::test_single_source_event_uncorroborated"], "ntests": 4, "s": 2.9}
+{"n": 32, "owner": "C", "file": "gates.py", "line": 45, "desc": "dedup ignored in corroboration", "res": "SURVIVED", "by": ["19 passed in 4.54s"], "ntests": 4, "s": 5.8}
+{"n": 33, "owner": "C", "file": "extract/framing.py", "line": 112, "desc": "hedge weights swapped", "res": "SURVIVED", "by": ["2 passed in 0.16s"], "ntests": 1, "s": 1.0}
+{"n": 34, "owner": "C", "file": "extract/framing.py", "line": 135, "desc": "valence sign", "res": "SURVIVED", "by": ["2 passed in 0.21s"], "ntests": 1, "s": 1.0}
+{"n": 35, "owner": "C", "file": "extract/claims.py", "line": 145, "desc": "claim negation dropped", "res": "SURVIVED", "by": ["2 passed in 0.20s"], "ntests": 1, "s": 1.0}
+{"n": 36, "owner": "C", "file": "synth/generator.py", "line": 210, "desc": "bias adjustment sign for state 0", "res": "killed", "by": ["FAILED tests/integration/test_recovery.py::test_recovery_full_pipeline - Asse..."], "ntests": 2, "s": 9.2}
+{"n": 37, "owner": "C", "file": "synth/generator.py", "line": 175, "desc": "valence bias sign", "res": "SURVIVED", "by": ["6 passed in 5.06s"], "ntests": 2, "s": 6.0}
+{"n": 38, "owner": "C", "file": "synth/validate.py", "line": 120, "desc": "chi2 gate inverted", "res": "killed", "by": ["FAILED tests/integration/test_recovery.py::test_recovery_full_pipeline - Asse..."], "ntests": 2, "s": 1.9}
+{"n": 39, "owner": "C", "file": "synth/validate.py", "line": 260, "desc": "bias alignment gate inverted", "res": "killed", "by": ["FAILED tests/integration/test_recovery.py::test_recovery_full_pipeline - Asse..."], "ntests": 2, "s": 1.6}
+{"n": 40, "owner": "D", "file": "analyze/consensus_distance.py", "line": 162, "desc": "syndication weight dropped", "res": "SURVIVED", "by": ["15 passed in 2.54s"], "ntests": 2, "s": 3.6}
+{"n": 41, "owner": "D", "file": "analyze/consensus_distance.py", "line": 184, "desc": "distance inverted", "res": "killed", "by": ["FAILED tests/unit/test_consensus_distance.py::test_distances_orientation - as..."], "ntests": 2, "s": 4.2}
+{"n": 42, "owner": "D", "file": "analyze/consensus_distance.py", "line": 847, "desc": "lean axis sign", "res": "SURVIVED", "by": ["15 passed in 3.01s"], "ntests": 2, "s": 4.3}
+{"n": 43, "owner": "D", "file": "analyze/consensus_distance.py", "line": 590, "desc": "split-half gate", "res": "SURVIVED", "by": ["15 passed in 3.66s"], "ntests": 2, "s": 5.8}
+{"n": 44, "owner": "D", "file": "analyze/consensus_distance.py", "line": 575, "desc": "split-half min articles", "res": "SURVIVED", "by": ["15 passed, 1 warning in 6.38s"], "ntests": 2, "s": 9.2}
+{"n": 45, "owner": "D", "file": "analyze/consensus_distance.py", "line": 246, "desc": "outlet mean coverage weight dropped", "res": "SURVIVED", "by": ["15 passed in 8.07s"], "ntests": 2, "s": 10.5}
+{"n": 46, "owner": "D", "file": "analyze/consensus_distance.py", "line": 917, "desc": "unrated majority test", "res": "SURVIVED", "by": ["15 passed in 5.50s"], "ntests": 2, "s": 6.9}
+{"n": 47, "owner": "D", "file": "analyze/consensus_distance.py", "line": 898, "desc": "mean ordinal sign", "res": "SURVIVED", "by": ["15 passed in 3.44s"], "ntests": 2, "s": 4.6}
+{"n": 48, "owner": "D", "file": "export/explore.py", "line": 86, "desc": "dedup collapse arithmetic", "res": "NOTESTS", "by": "", "ntests": 0, "s": 0.0}
+{"n": 49, "owner": "D", "file": "export/site.py", "line": 96, "desc": "outlet order", "res": "NOTESTS", "by": "", "ntests": 0, "s": 0.0}

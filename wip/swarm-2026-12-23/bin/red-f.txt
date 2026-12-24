@@ -1,0 +1,21 @@
+a047c90 fix(experiments): state the event count in the E6 caption | with: 5 passed in 2.49s | without: 1 failed, 4 passed in 2.57s
+aef52ac fix(experiments): write the unrounded mean rank in the E6 table | with: 9 passed in 4.37s | without: 1 failed, 8 passed in 4.42s
+ce0e388 fix(extract): abstain when the action is refused, planned or cut off | with: 37 passed in 0.06s | without: 9 failed, 28 passed in 0.08s
+138dd3d fix(infer): count explicit contradictions in the categorical model | with: 3 passed in 0.02s | without: 1 failed, 2 passed in 0.03s
+7909659 fix(analyze): treat a stratum with no eligible group as missing mass | with: 8 passed in 0.03s | without: 1 failed, 7 passed in 0.04s
+1da21c3 fix(analyze): match aspect trigger words next to punctuation | with: 3 passed in 0.03s | without: 1 failed, 2 passed in 0.03s
+500ac07 fix(analyze): recognise the leave-family-out reference in outlet profile | with: 3 passed in 0.03s | without: 1 failed, 2 passed in 0.03s
+0ab81ae fix(analyze): group facts with the same subject rule as matching | with: 10 passed in 0.04s | without: 1 failed, 9 passed in 0.04s
+cd5d32b fix(export): keep the artifact digest independent of an older digest | with: 6 passed in 0.02s | without: 1 failed, 5 passed in 0.03s
+39e337d fix(export): refuse evidence spans that select no headline text | with: 22 passed in 0.05s | without: 2 failed, 20 passed in 0.05s
+d4b7e4f fix(analyze): leave something out in the leave-out sensitivity ranges | with: 6 passed in 0.02s | without: 2 failed, 4 passed in 0.03s
+391f6a9 fix(experiments): copy the write-ahead log with the input database | with: 10 passed in 2.04s | without: 5 failed, 5 passed in 1.99s
+7d95a14 fix(experiments): record provenance before the run, not after it | with: 11 passed in 2.00s | without: 1 failed, 10 passed in 2.07s
+8baa782 fix(experiments): stop the CLI from ignoring --db-path and faking replic | with: 23 passed in 2.11s | without: 12 failed, 11 passed in 2.24s
+5fc5fc8 fix(experiments): count tied pairs as one half in the E3b AUC | with: 8 passed, 8 warnings in 2.97s | without: 1 failed, 7 passed, 8 warnings in 3.15s
+b07b5f8 fix(experiments): set the E3 inversion flag from the ranking | with: 5 passed in 2.00s | without: 1 failed, 4 passed in 1.99s
+920389f test(experiments): cover seeds, filters and signs in E2 and E4 | no src+py-test pair
+30fa703 fix(experiments): make the E5 heatmap labels readable | with: 4 passed in 1.39s | without: 1 failed, 3 passed in 1.31s
+c17b93f feat(extension): mark or hide clickbait and opinion on Google News | no src+py-test pair
+cbcf14f fix(experiments): copy the input database through SQLite | with: 26 passed in 2.23s | without: 1 failed, 25 passed in 2.07s
+02588e6 ci: fail the build when the consensus page check fails | no src+py-test pair

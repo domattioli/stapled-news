@@ -1,0 +1,11 @@
+#!/bin/bash
+# Run a command in one of 2 machine-wide slots (4 cores, 15 GB shared by 7 workers).
+S=/tmp/claude-0/s/719612208334/scratchpad
+while true; do
+  for i in 1 2; do
+    exec {fd}>"$S/heavy.$i.lock"
+    if flock -n "$fd"; then "$@"; rc=$?; flock -u "$fd"; exit $rc; fi
+    exec {fd}>&-
+  done
+  sleep 1
+done

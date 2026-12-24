@@ -1,0 +1,3 @@
+# usage: mut.sh file 'sed expr' tests...
+f=$1; e=$2; shift 2; cp $f $S/b/mut.bak; sed -i "$e" $f
+if cmp -s $f $S/b/mut.bak; then echo "NOCHANGE $e"; else echo "$e -> $(python -m pytest -q -x -p no:cacheprovider "$@" 2>&1 | tail -1)"; fi; cp $S/b/mut.bak $f

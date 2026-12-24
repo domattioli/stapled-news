@@ -1,0 +1,15 @@
+3ada62c fix(online-em): run the M-step so outlets are reweighted | with: 2 passed in 0.86s | without: 1 failed, 1 passed in 0.84s
+f7828c2 fix(online-em): update the class prior pi from the stream | with: 5 passed in 3.45s | without: 2 failed, 3 passed in 3.39s
+4908780 fix(online-em): load a batch of any size in one query | with: 6 passed in 4.17s | without: 1 failed, 5 passed in 3.38s
+21fbfa1 fix(online-em): compute the E-step in log space and report the real like | with: 8 passed in 3.41s | without: 2 failed, 6 passed in 4.08s
+04e9d46 fix(online-em): count claims about state-0 events in n_obs | with: 9 passed in 3.54s | without: 1 failed, 8 passed in 3.68s
+87470da fix(online-em): continue an interrupted stream where it stopped | with: 10 passed in 3.58s | without: 1 failed, 9 passed in 3.64s
+9c1a6f8 fix(em): use the real log-likelihood for convergence and in log space | with: 5 passed in 0.83s | without: 4 failed, 1 passed in 23.02s
+9b8c26a fix(em): orient the latent states by claims, not by outlets | with: 9 passed in 0.82s | without: 1 failed, 8 passed in 0.84s
+305d97a fix(em): read claims the way OnlineEM reads them | with: 12 passed in 0.94s | without: 2 failed, 10 passed in 0.86s
+a9f2057 fix(baselines): use every claim in the batch Dawid-Skene M-step | with: 6 passed in 0.13s | without: 1 failed, 5 passed in 0.15s
+2858043 fix(align): split text the same way for the frozen vocab as for the fit | with: 4 passed in 1.15s | without: 1 failed, 3 passed in 1.07s
+5cc4814 fix(align): load a batch of any size in one query | with: 5 passed in 1.03s | without: 1 failed, 4 passed in 1.06s
+b56878a fix(align): group claims of the same batch and keep the centroid up to d | with: 11 passed in 1.45s | without: 6 failed, 5 passed in 1.63s
+87b1181 test(infer): pin the inference behaviour that one-line mutants could bre | no src+py-test pair
+965453e test(online-em): check that accumulate uses the posteriors argument | no src+py-test pair

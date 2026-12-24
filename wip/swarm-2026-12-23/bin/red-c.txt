@@ -1,0 +1,15 @@
+40e8846 fix: match alias words whole when normalizing claim text | with: 9 passed in 1.37s | without: 4 failed, 5 passed in 1.19s
+b72850b fix: keep synthetic and scored events when realigning | with: 14 passed in 1.05s | without: 5 failed, 9 passed in 1.22s
+f26439b fix: let entity-less claims pair with entity-bearing ones | with: 20 passed in 1.21s | without: 2 failed, 18 passed in 1.33s
+d7bfb03 fix: count independent accounts in the corroboration label | with: 19 passed in 0.79s | without: 4 failed, 15 passed in 1.03s
+82ba662 fix: align every claim instead of the first 50,000 | with: 14 passed in 1.82s | without: 1 failed, 13 passed in 2.00s
+e60865f fix: frame each claim once and never touch synthetic claims | with: 5 passed in 0.38s | without: 3 failed, 2 passed in 0.47s
+19a4f17 fix: limit train-stream extraction to the current batch | with: 8 passed in 2.06s | without: 3 failed, 5 passed in 1.91s
+28c8d84 fix: report a blocked stage gate once with exit code 2 | with: 7 passed in 1.92s | without: 3 failed, 4 passed in 2.02s
+c770bf9 fix: refuse infer --event-ids instead of ignoring it | with: 8 passed in 2.11s | without: 1 failed, 7 passed in 2.21s
+2ebfbb8 fix: reject an unknown train-stream --kind | with: 9 passed in 2.10s | without: 1 failed, 8 passed in 2.13s
+4e9165a fix: report the train-stream row count as total_rows | with: 10 passed in 2.15s | without: 1 failed, 9 passed in 2.23s
+fae210c fix: keep train-stream articles whose titles start alike | with: 12 passed in 2.18s | without: 2 failed, 10 passed in 2.35s
+7508ac7 fix: write null instead of NaN in CLI JSON output | with: 13 passed, 1 warning in 2.34s | without: 1 failed, 12 passed, 1 warning in 2.50s
+06d9c39 fix: show 0 passed corpora in status for an empty database | with: 14 passed, 1 warning in 2.28s | without: 1 failed, 13 passed, 1 warning in 2.73s
+069add2 fix: refuse malformed JSON in every atomic command | with: 22 passed, 1 warning in 2.74s | without: 5 failed, 17 passed, 1 warning in 2.78s

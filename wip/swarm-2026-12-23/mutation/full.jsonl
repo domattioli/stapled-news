@@ -1,0 +1,68 @@
+{"baseline": 0, "failed": [], "tail": ["281 passed, 36 warnings in 27.02s"]}
+{"batch": [1, 9, 14, 17, 21, 24, 26, 28, 30, 32, 33, 35, 37, 40, 48, 49, 54, 57, 61, 65, 72, 81, 84, 86, 87, 89, 90, 92, 93], "rc": 0, "failed": [], "tail": ["281 passed, 37 warnings in 30.65s"]}
+{"n": 1, "owner": "A", "file": "infer/em.py", "desc": "likelihood swaps sens/spec", "res": "SURVIVED", "by": []}
+{"n": 9, "owner": "A", "file": "infer/online_em.py", "desc": "step size sign", "res": "SURVIVED", "by": []}
+{"n": 14, "owner": "A", "file": "recover/score.py", "desc": "verdict and->or", "res": "SURVIVED", "by": []}
+{"n": 17, "owner": "B", "file": "ingest/dedup.py", "desc": "simhash majority inverted", "res": "SURVIVED", "by": []}
+{"n": 21, "owner": "B", "file": "ingest/stream.py", "desc": "cursor done on partial read", "res": "SURVIVED", "by": []}
+{"n": 24, "owner": "B", "file": "ingest/fakenewsnet.py", "desc": "limit off by one", "res": "SURVIVED", "by": []}
+{"n": 26, "owner": "C", "file": "align/cluster.py", "desc": "similarity comparison flipped", "res": "SURVIVED", "by": []}
+{"n": 28, "owner": "C", "file": "align/embed_align.py", "desc": "disjoint entity guard dropped", "res": "SURVIVED", "by": []}
+{"n": 30, "owner": "C", "file": "infer/align_incremental.py", "desc": "incremental join inverted", "res": "SURVIVED", "by": []}
+{"n": 32, "owner": "C", "file": "gates.py", "desc": "dedup ignored in corroboration", "res": "SURVIVED", "by": []}
+{"n": 33, "owner": "C", "file": "extract/framing.py", "desc": "hedge weights swapped", "res": "SURVIVED", "by": []}
+{"n": 35, "owner": "C", "file": "extract/claims.py", "desc": "claim negation dropped", "res": "SURVIVED", "by": []}
+{"n": 37, "owner": "C", "file": "synth/generator.py", "desc": "valence bias sign", "res": "SURVIVED", "by": []}
+{"n": 40, "owner": "D", "file": "analyze/consensus_distance.py", "desc": "syndication weight dropped", "res": "SURVIVED", "by": []}
+{"n": 48, "owner": "D", "file": "export/explore.py", "desc": "dedup collapse arithmetic", "res": "SURVIVED", "by": []}
+{"n": 49, "owner": "D", "file": "export/site.py", "desc": "outlet order", "res": "SURVIVED", "by": []}
+{"n": 54, "owner": "F", "file": "experiments/e4_external.py", "desc": "seeded event order dropped", "res": "SURVIVED", "by": []}
+{"n": 57, "owner": "F", "file": "experiments/e3b_fnn.py", "desc": "rho sign", "res": "SURVIVED", "by": []}
+{"n": 61, "owner": "F", "file": "experiments/e3_isot.py", "desc": "inversion flag", "res": "SURVIVED", "by": []}
+{"n": 65, "owner": "F", "file": "experiments/e2_syndication.py", "desc": "E2 distortion sign", "res": "SURVIVED", "by": []}
+{"n": 72, "owner": "F", "file": "experiments/e6_anchoring.py", "desc": "E6 anchor truth flipped", "res": "SURVIVED", "by": []}
+{"n": 81, "owner": "F", "file": "analyze/atomic_summary.py", "desc": "minimum mass gate dropped", "res": "SURVIVED", "by": []}
+{"n": 84, "owner": "F", "file": "analyze/atomic_sensitivity.py", "desc": "leave-stratum keeps instead of leaves", "res": "SURVIVED", "by": []}
+{"n": 86, "owner": "F", "file": "analyze/atomic_observations.py", "desc": "contradiction state lost", "res": "SURVIVED", "by": []}
+{"n": 87, "owner": "F", "file": "analyze/atomic_evaluation.py", "desc": "adjudication count gate", "res": "SURVIVED", "by": []}
+{"n": 89, "owner": "F", "file": "analyze/atomic_profiles.py", "desc": "leave-family-out keeps family", "res": "SURVIVED", "by": []}
+{"n": 90, "owner": "F", "file": "analyze/panel.py", "desc": "panel weights normalisation", "res": "SURVIVED", "by": []}
+{"n": 92, "owner": "F", "file": "infer/atomic_em.py", "desc": "alpha smoothing", "res": "SURVIVED", "by": []}
+{"n": 93, "owner": "F", "file": "export/atomic.py", "desc": "annotation count gate on publish", "res": "SURVIVED", "by": []}
+{"batch": [3, 11, 23, 27, 29, 34, 42, 55, 58, 66, 73, 82, 85, 88, 94], "rc": 0, "failed": [], "tail": ["281 passed, 36 warnings in 23.49s"]}
+{"n": 3, "owner": "A", "file": "infer/em.py", "desc": "label flip formula wrong", "res": "SURVIVED", "by": []}
+{"n": 11, "owner": "A", "file": "infer/online_em.py", "desc": "online bias sign", "res": "SURVIVED", "by": []}
+{"n": 23, "owner": "B", "file": "ingest/stream.py", "desc": "mid-stream offset not advanced", "res": "SURVIVED", "by": []}
+{"n": 27, "owner": "C", "file": "align/cluster.py", "desc": "min_outlets filter dropped", "res": "SURVIVED", "by": []}
+{"n": 29, "owner": "C", "file": "align/embed_align.py", "desc": "block cap inverted", "res": "SURVIVED", "by": []}
+{"n": 34, "owner": "C", "file": "extract/framing.py", "desc": "valence sign", "res": "SURVIVED", "by": []}
+{"n": 42, "owner": "D", "file": "analyze/consensus_distance.py", "desc": "lean axis sign", "res": "SURVIVED", "by": []}
+{"n": 55, "owner": "F", "file": "experiments/e4_external.py", "desc": "bootstrap CI of fact uses bias", "res": "SURVIVED", "by": []}
+{"n": 58, "owner": "F", "file": "experiments/e3b_fnn.py", "desc": "min labeled filter dropped", "res": "SURVIVED", "by": []}
+{"n": 66, "owner": "F", "file": "experiments/e2_syndication.py", "desc": "E2 inner seed constant", "res": "SURVIVED", "by": []}
+{"n": 73, "owner": "F", "file": "experiments/e6_anchoring.py", "desc": "E6 ignores seed", "res": "SURVIVED", "by": []}
+{"n": 82, "owner": "F", "file": "analyze/atomic_summary.py", "desc": "threshold boundary", "res": "SURVIVED", "by": []}
+{"n": 85, "owner": "F", "file": "analyze/atomic_sensitivity.py", "desc": "effective n", "res": "SURVIVED", "by": []}
+{"n": 88, "owner": "F", "file": "analyze/atomic_evaluation.py", "desc": "conflict precision gate", "res": "SURVIVED", "by": []}
+{"n": 94, "owner": "F", "file": "export/atomic.py", "desc": "span check", "res": "SURVIVED", "by": []}
+{"batch": [4, 12, 43, 56, 67, 74, 83, 95], "rc": 0, "failed": [], "tail": ["281 passed, 36 warnings in 15.79s"]}
+{"n": 4, "owner": "A", "file": "infer/em.py", "desc": "label flip leaves posteriors", "res": "SURVIVED", "by": []}
+{"n": 12, "owner": "A", "file": "infer/online_em.py", "desc": "anchor clamp flipped (id path)", "res": "SURVIVED", "by": []}
+{"n": 43, "owner": "D", "file": "analyze/consensus_distance.py", "desc": "split-half gate", "res": "SURVIVED", "by": []}
+{"n": 56, "owner": "F", "file": "experiments/e4_external.py", "desc": "min articles filter dropped", "res": "SURVIVED", "by": []}
+{"n": 67, "owner": "F", "file": "experiments/e2_syndication.py", "desc": "E2 wire outlet is best, not worst", "res": "SURVIVED", "by": []}
+{"n": 74, "owner": "F", "file": "experiments/e6_anchoring.py", "desc": "E6 top-3k pool dropped", "res": "SURVIVED", "by": []}
+{"n": 83, "owner": "F", "file": "analyze/atomic_summary.py", "desc": "abstained atoms summarised", "res": "SURVIVED", "by": []}
+{"n": 95, "owner": "F", "file": "export/atomic.py", "desc": "evidence scope check", "res": "SURVIVED", "by": []}
+{"batch": [5, 13, 44], "rc": 0, "failed": [], "tail": ["281 passed, 37 warnings in 23.01s"]}
+{"n": 5, "owner": "A", "file": "infer/em.py", "desc": "bias sign flip", "res": "SURVIVED", "by": []}
+{"n": 13, "owner": "A", "file": "infer/online_em.py", "desc": "exp_fp uses wrong posterior", "res": "SURVIVED", "by": []}
+{"n": 44, "owner": "D", "file": "analyze/consensus_distance.py", "desc": "split-half min articles", "res": "SURVIVED", "by": []}
+{"batch": [7, 45], "rc": 0, "failed": [], "tail": ["281 passed, 36 warnings in 24.17s"]}
+{"n": 7, "owner": "A", "file": "infer/em.py", "desc": "real run: drop NULL event filter", "res": "SURVIVED", "by": []}
+{"n": 45, "owner": "D", "file": "analyze/consensus_distance.py", "desc": "outlet mean coverage weight dropped", "res": "SURVIVED", "by": []}
+{"batch": [8, 46], "rc": 0, "failed": [], "tail": ["281 passed, 36 warnings in 22.76s"]}
+{"n": 8, "owner": "A", "file": "infer/em.py", "desc": "default certainty", "res": "SURVIVED", "by": []}
+{"n": 46, "owner": "D", "file": "analyze/consensus_distance.py", "desc": "unrated majority test", "res": "SURVIVED", "by": []}
+{"batch": [47], "rc": 0, "failed": [], "tail": ["281 passed, 36 warnings in 20.92s"]}
+{"n": 47, "owner": "D", "file": "analyze/consensus_distance.py", "desc": "mean ordinal sign", "res": "SURVIVED", "by": []}
